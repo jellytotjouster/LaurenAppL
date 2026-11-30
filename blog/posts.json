@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-22",
+ "updated": "2026-11-30",
  "groups": [
   {
    "id": "relationships",
@@ -27,6 +27,26 @@
   }
  ],
  "posts": [
+  {
+   "id": "pmx3myqavdhka",
+   "slug": "why-do-they-have-to-scream",
+   "title": "Why do they have to scream?",
+   "date": "2026-11-30",
+   "excerpt": "The government wants under-16s off TikTok and Snapchat. As someone who goes live twice a week with some of the young people affected, I have thoughts. They start in a supermarket.",
+   "tags": [
+    "advocacylaw",
+    "currentaffairs",
+    "socialmedia"
+   ],
+   "groups": [
+    "advocacy"
+   ],
+   "pinned": false,
+   "publishAt": "",
+   "cover": "",
+   "coverAlt": "",
+   "body": "Unless you live in a pineapple under the sea, the sound of a child screaming in a supermarket has assaulted your ears at some point. Whilst you may empathise with parental plight and perils, I suspect part of you wanted to scream, \"Let them have the damn Pom-Bears!\"\n\nWhich begs the question: why did we stop listening to young people when their voices quite clearly need to be heard? Why do they have to scream to get our attention, and what happens when they don't?\n\nWe live in a world where social media presence is power. Visibility is currency, and even if a following isn't an official prerequisite, it is advantageous, even more so in a school environment. Yet here we are, planning to remove TikTok and Snapchat access from those under 16 and impose restrictions on 16- and 17-year-olds.\n\nWhilst I understand and appreciate the safeguarding concerns, I can't help but notice uncomfortable parallels to this approach. Should we ban women from wearing skirts to protect them from the creepy male gaze? Should we ban children from playgrounds because they might fall off the swings?\n\nWeighing the benefits against the costs, I suspect the deprivation of joy would outweigh the occasional grazed knee. And I, for one, wouldn't want to face the wrath of a woman forced by the government to cover herself from head to toe on the Central Line in July.\n\nWhich brings me to my own experience. I am a TikToker. I go live roughly twice a week. Whilst I mostly do it for the enjoyment, it is also for the reach and exposure; I need currency too. Under-18s regularly join my livestreams. We discuss various topics: football, art, music and sometimes current events. When \"in the box\", participants are careful not to reveal their identities or locations. Some do not show their faces, and a parent has even joined the stream to check they are interacting safely.\n\nMy takeaway is this: this ban is an insult to their intelligence. I don't dispute that some young people are more vulnerable than others, as are adults. However, those I have come across on the platform exercise caution. Being on the platform allows them to learn how to best protect themselves whilst preserving their online freedoms.\n\nBanning them won't make them safer either. Prohibition rarely stops people; it just pushes them towards worse options. Tell someone they can't have a drink and they won't stop looking, they'll find another way to get one. The same applies here. TikTok isn't perfect, but it has community guidelines, policies and standards, and it is moderated. Take it away and young people won't stop wanting to go live or connect. They'll head to corners of the internet with no moderators and no safeguards, and plenty of people who don't have their best interests at heart.\n\nFurther, we should be questioning why young adults choose to interact this way in the first place. At the risk of sounding like Abe Simpson, back when I was the ripe old age of fourteen, I was not only allowed out unsupervised with friends but encouraged to do so. We'd jump on the train to neighbouring towns to explore, spend our pocket money at the Estée Lauder counter and attend local gigs at community centres and football clubs. Our parents would even take it in turns to chaperone our travel to and from gigs; My Chemical Romance at the NEC and AFI at Brixton Academy spring to mind. Someone was shot at the McDonald's in Brixton on that day. The world wasn't exactly a safe place then either.\n\nNow, perhaps my perception is inaccurate (I certainly hope it is), but I don't see such outings happening anymore.\n\nBecause of this, young people have had to become content with what they have: TikTok, lives and social media in their bedrooms. I understand parents' perspective too. It's not an easy gig, and you likely don't always want a gaggle of giddy gigglers or gossiping gamers intruding upon your Saturday night of sipping Pinot and watching I'm a Celeb. But if you then take it away from young adults, what are they to do?\n\nI'm not pretending the risks aren't real. The world isn't getting any less scary, and wrapping young people in cotton wool won't make them streetwise. It will only put off the lesson until nobody's around to help with it.\n\nWhich brings me back to the supermarket. The child screaming over the Pom-Bears at least still believes someone might listen. It's the ones who've learned that screaming doesn't work that I worry about. They don't get louder. They go quiet, and quiet is much harder to spot."
+  },
   {
    "id": "pmws8p8regf81",
    "slug": "sometimes-i-wonder",
@@ -84,7 +104,7 @@
     "hello"
    ],
    "groups": [],
-   "pinned": true,
+   "pinned": false,
    "publishAt": "",
    "cover": "",
    "coverAlt": "",
