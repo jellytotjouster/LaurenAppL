@@ -1,0 +1,119 @@
+// Cycle weather: the tracker's private storage.
+// One JSON file in the site's private Blob store holds every check-in. Two keys open it:
+// the owner's key reads and writes; the viewer's key only reads (and saves the viewer's own notification choices).
+// Nothing here is public: without a key every request is refused.
+//
+// The keys themselves are not written anywhere in this project. Only their SHA-256 fingerprints are, below.
+// Each key is 30 random bytes, so a fingerprint cannot be turned back into its key.
+// To replace a key: make a new long random one, put its fingerprint here (or in the matching environment variable), and deploy.
+import crypto from 'node:crypto';
+
+const FILE = 'cycle-weather/data.json';
+const MAX_BODY = 64 * 1024;          // one day of check-ins is a few hundred bytes
+const MAX_FILE = 4 * 1024 * 1024;
+
+const blob = async () => globalThis.__cycleBlobLib || await import('@vercel/blob');   // the first is only ever set by local tests
+const send = (res, status, body, headers = {}) => {
+  res.statusCode = status;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  for (const k of Object.keys(headers)) res.setHeader(k, headers[k]);
+  if (body === undefined) return res.end();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+};
+const PRINT = {
+  owner: process.env.CYCLE_OWNER_SHA256 || '1b9559b81458d6f49e008268d0f798880558b5533892500105ccfa866f1269fc',
+  viewer: process.env.CYCLE_VIEWER_SHA256 || 'de577c3596f9a3eb181b8895512bcd4a32dfe22a6ce87dbeb25fdcc7b47c5fd0',
+};
+const sameKey = (given, print) => {
+  if (typeof given !== 'string' || given.length < 24 || !/^[0-9a-f]{64}$/.test(String(print))) return false;
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(given).digest(), Buffer.from(print, 'hex'));
+};
+function roleOf(req) {
+  const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
+  if (!m) return null;
+  if (sameKey(m[1], PRINT.owner)) return 'owner';
+  if (sameKey(m[1], PRINT.viewer)) return 'viewer';
+  return null;
+}
+async function readJson(req) {
+  let text = '';
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === 'string') text = req.body;
+  else if (Buffer.isBuffer(req.body)) text = req.body.toString('utf8');
+  else {
+    const chunks = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > MAX_BODY) throw Object.assign(new Error('too big'), { status: 413 }); chunks.push(c); }
+    text = Buffer.concat(chunks).toString('utf8');
+  }
+  if (text.length > MAX_BODY) throw Object.assign(new Error('too big'), { status: 413 });
+  let v;
+  try { v = JSON.parse(text || 'null'); } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw Object.assign(new Error('bad body'), { status: 400 });
+  return v;
+}
+// The whole file, straight from the store. A file that isn't there yet is an empty tracker;
+// any other failure is thrown, so a bad read can never be mistaken for "empty" and saved over.
+async function load() {
+  const { get } = await blob();
+  let r;
+  try { r = await get(FILE, { access: 'private', useCache: false }); }
+  catch (e) { if (/NotFound/i.test(String(e && e.name))) r = null; else throw e; }
+  if (!r || r.statusCode === 404) return { raw: null, data: { logs: {}, settings: {}, prefs: {} } };
+  if (r.statusCode !== 200 || !r.stream) throw Object.assign(new Error('read failed'), { status: 503 });
+  const raw = await new Response(r.stream).text();
+  const d = JSON.parse(raw);
+  return { raw, data: { logs: d.logs || {}, settings: d.settings || {}, prefs: d.prefs || {}, savedDay: d.savedDay } };
+}
+async function save(was, data) {
+  const { put } = await blob();
+  const body = JSON.stringify(data);
+  if (body.length > MAX_FILE) throw Object.assign(new Error('full'), { status: 413 });
+  const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' };
+  // one copy a day of how things stood before that day's first change, in case something ever needs undoing
+  const day = new Date().toISOString().slice(0, 10);
+  if (was && data.savedDay !== day) await put(`cycle-weather/backup/${day}.json`, was, opts);
+  data.savedDay = day;
+  await put(FILE, JSON.stringify(data), opts);
+}
+
+export default async function handler(req, res) {
+  try {
+    const role = roleOf(req);
+    if (!role) return send(res, 401, { error: 'locked' });
+    const url = new URL(req.url, 'http://x');
+    const path = String(url.searchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
+
+    if (req.method === 'GET' && path === '') {
+      const { data } = await load();
+      return send(res, 200, { canWrite: role === 'owner', role, logs: data.logs, settings: data.settings, prefs: data.prefs });
+    }
+    if (req.method === 'GET' && path === 'export') {
+      if (role !== 'owner') return send(res, 403, { error: 'owner only' });
+      const { data } = await load();
+      return send(res, 200, JSON.stringify({ exported: new Date().toISOString(), logs: data.logs, settings: data.settings, prefs: data.prefs }, null, 1), { 'Content-Disposition': 'attachment; filename="cycle-weather-data.json"' });
+    }
+    if (req.method === 'PUT') {
+      const log = /^logs\/(\d{4}-\d{2}-\d{2})$/.exec(path);
+      const who = /^prefs\/(viewer|owner)$/.exec(path);
+      if (!log && path !== 'settings/main' && !who) return send(res, 404, { error: 'no such thing' });
+      if (who ? who[1] !== role && role !== 'owner' : role !== 'owner') return send(res, 403, { error: 'owner only' });
+      const body = await readJson(req);
+      const { raw, data } = await load();
+      const next = { ...data, logs: { ...data.logs }, prefs: { ...data.prefs } };
+      if (log) {
+        if (Number.isNaN(Date.parse(log[1] + 'T00:00:00Z'))) return send(res, 400, { error: 'bad day' });
+        next.logs[log[1]] = body;
+      } else if (who) next.prefs[who[1]] = body;
+      else next.settings = body;
+      await save(raw, next);
+      return send(res, 204);
+    }
+    return send(res, 405, { error: 'method' });
+  } catch (e) {
+    const status = (e && e.status) || 500;
+    if (status === 500) console.error('[cycle] ' + req.method + ' failed: ' + String(e && e.name) + ': ' + String(e && e.message).slice(0, 200));   // never the body: it is health data
+    return send(res, status, { error: status === 500 ? 'server' : 'bad' });
+  }
+}

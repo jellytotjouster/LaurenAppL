@@ -27,6 +27,10 @@
   {
    "source": "/media/u-:id",
    "destination": "/api/posts?img=:id"
+  },
+  {
+   "source": "/api/cycle/:path*",
+   "destination": "/api/cycle?path=:path*"
   }
  ],
  "headers": [
@@ -60,12 +64,36 @@
      "value": "strict-origin-when-cross-origin"
     }
    ]
+  },
+  {
+   "source": "/cycle/(.*)",
+   "headers": [
+    {
+     "key": "Content-Security-Policy",
+     "value": "frame-ancestors 'self' https://www.thevibelab.co.uk https://thevibelab.co.uk"
+    },
+    {
+     "key": "X-Robots-Tag",
+     "value": "noindex, nofollow"
+    },
+    {
+     "key": "Cache-Control",
+     "value": "no-cache"
+    }
+   ]
   }
  ],
  "crons": [
   {
    "path": "/api/posts?cron=1",
    "schedule": "0 7 * * *"
+  }
+ ],
+ "redirects": [
+  {
+   "source": "/cycle",
+   "destination": "/cycle/",
+   "permanent": false
   }
  ]
 }

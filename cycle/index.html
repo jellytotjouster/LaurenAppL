@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cycle weather</title>
+<meta name="claude:search" content="A cycle tracker that shows each day as a weather forecast, illustrated with hand-drawn ink clouds, raindrops, hearts and numbers. Log mood, energy and focus in a few taps, see a seven-day outlook and a month calendar coloured by cycle phase, and save the forecast as a picture. A grey hand-washed sky with black ink and crimson. Also called a period tracker, mood forecast or cycle calendar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --paper:#F1EFE8; --card:#FBFAF6; --ink:#16181A; --muted:#4E5358; --line:rgba(22,24,26,.2);
+  --crimson:#AC001C;
+  --p-men:#AC001C; --p-fol:#6FAE2E; --p-ovu:#E8891C; --p-lut:#7B55B8; --p-pre:#16181A;
+  --display:"Fraunces",Georgia,serif;
+  --body:"DM Sans",system-ui,sans-serif;
+  --sky-bg:
+    radial-gradient(ellipse 70% 45% at 12% 20%, rgba(58,64,70,.26), transparent 72%),
+    radial-gradient(ellipse 55% 40% at 88% 10%, rgba(52,58,66,.22), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 55% 78%, rgba(226,220,204,.40), transparent 72%),
+    radial-gradient(ellipse 35% 30% at 6% 86%, rgba(92,98,96,.28), transparent 70%),
+    linear-gradient(176deg,#8C9295 0%,#A6AAA9 46%,#BCBAAF 100%);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1rem/1.5 var(--body)}
+.wrap{max-width:46rem;margin:0 auto;padding:.75rem 1rem 4rem}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.08;margin:0}
+h2{font-size:1.6rem;letter-spacing:-.01em}
+p{margin:0}
+img{max-width:100%}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--crimson);outline-offset:2px}
+
+.top{display:flex;justify-content:space-between;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;padding:0 .25rem .5rem}
+.brand{display:flex;align-items:center;gap:.6rem}
+.brand img{height:3.4rem;width:auto;mix-blend-mode:multiply}
+.mark{font:600 1.25rem var(--display)}
+.status{font-size:.875rem;color:var(--muted)}
+
+/* hand-drawn numbers: each digit is the ink of a drawing, tinted to the text colour */
+.hn{position:relative;display:inline-flex;align-items:flex-end;gap:.06em;height:var(--dh,1em);vertical-align:-.12em}
+.hd{display:block;height:100%;aspect-ratio:var(--r);background:currentColor;-webkit-mask:var(--m) center/100% 100% no-repeat;mask:var(--m) center/100% 100% no-repeat}
+.hd-0{--r:.775;--m:url(assets/d0.webp)}.hd-1{--r:.525;--m:url(assets/d1.webp)}.hd-2{--r:.617;--m:url(assets/d2.webp)}.hd-3{--r:.583;--m:url(assets/d3.webp)}.hd-4{--r:.433;--m:url(assets/d4.webp)}
+.hd-5{--r:.658;--m:url(assets/d5.webp)}.hd-6{--r:.642;--m:url(assets/d6.webp)}.hd-7{--r:.408;--m:url(assets/d7.webp)}.hd-8{--r:.517;--m:url(assets/d8.webp)}.hd-9{--r:.492;--m:url(assets/d9.webp)}
+
+/* weather drawings, placed inside a square */
+.wx{position:relative;display:block;width:100%;aspect-ratio:1}
+.wx img{position:absolute;height:auto;max-width:none}
+
+/* Today's sky */
+.sky{--sky-ink:#16181A;position:relative;border-radius:1.5rem;overflow:hidden;color:var(--sky-ink);background:linear-gradient(to top,rgba(236,235,230,.36),transparent 36%),var(--sky-bg)}
+.sky[data-sky=sunny]{background:radial-gradient(ellipse 60% 70% at 78% 12%,rgba(242,190,30,.6),transparent 70%),linear-gradient(176deg,#CFD3CC 0%,#E6E1CB 55%,#F1E8C6 100%)}
+.sky[data-sky=spells]{background:radial-gradient(ellipse 45% 55% at 80% 10%,rgba(242,190,30,.34),transparent 70%),linear-gradient(176deg,#A9B0B3 0%,#C6C8C2 50%,#DDD7C2 100%)}
+.sky[data-sky=showers]{background:linear-gradient(rgba(38,44,52,.22),rgba(38,44,52,.22)),var(--sky-bg)}
+.sky[data-sky=stormy]{--sky-ink:#F4F1E8;background:radial-gradient(ellipse 70% 45% at 12% 20%,rgba(10,12,16,.5),transparent 72%),radial-gradient(ellipse 60% 40% at 60% 85%,rgba(120,124,122,.35),transparent 72%),linear-gradient(176deg,#2B3036 0%,#454B51 50%,#62655F 100%)}
+.scene{position:relative;height:clamp(9.5rem,42vw,14.5rem);overflow:hidden}
+.scene img{position:absolute;height:auto;max-width:none}
+.scene .cl{animation:drift var(--t,11s) ease-in-out infinite alternate;animation-delay:var(--d,0s)}
+.scene .sun{animation:turn 80s linear infinite}
+.scene .rd{top:34%;opacity:0;animation:fall var(--t,1.5s) linear infinite;animation-delay:var(--d,0s)}
+.scene .bolt{position:absolute;inset:0;width:100%;height:100%;opacity:0;animation:strike 8s linear infinite 1s}
+.scene .flash{position:absolute;inset:0;background:#E9F3FF;opacity:0;animation:flash 8s linear infinite 1s;pointer-events:none}
+@keyframes drift{from{transform:translate(-1.5%,-3%)}to{transform:translate(1.5%,4%)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes fall{0%{transform:translate(0,0);opacity:0}12%{opacity:1}80%{opacity:1}100%{transform:translate(-60%,430%);opacity:0}}
+@keyframes strike{0%,3%{opacity:0}4%{opacity:1}6%{opacity:.15}8%{opacity:1}14%,100%{opacity:0}}
+@keyframes flash{0%,3%{opacity:0}4%{opacity:.5}6%{opacity:0}8%{opacity:.3}11%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .scene .cl,.scene .sun,.scene .flash{animation:none}
+  .scene .rd{animation:none;opacity:1;top:var(--y,50%)}
+  .scene .bolt{animation:none;opacity:1}
+}
+.sky-text{position:relative;padding:.25rem 1.5rem 1.5rem;display:grid;gap:.9rem;max-width:38rem}
+.sky-when{font-weight:600}
+.rel{display:inline-block;background:var(--sky-ink);color:#F4F1E8;border-radius:.4rem;padding:.05rem .5rem;margin-right:.25rem}
+.sky[data-sky=stormy] .rel{color:#16181A}
+.sky .btn.quiet{background:transparent;color:var(--sky-ink)}
+.sky h1{font-size:clamp(2.7rem,12vw,4.6rem);letter-spacing:-.03em;margin:.1rem 0 .35rem}
+.sky-day{font-size:1.2rem;font-weight:600;--dh:1.5em}
+.sky-note{font-size:.9375rem}
+.sky-last{border-left:4px solid var(--crimson);padding-left:.75rem;font-size:.9375rem}
+.sky[data-sky=stormy] .sky-last{border-color:#FF8A9C}
+.sky-last + .sky-last{margin-top:-.4rem}
+
+.meters{display:grid;gap:.4rem}
+.meter{display:grid;grid-template-columns:4.2rem auto 2.2rem;align-items:center;gap:.6rem;justify-content:start}
+.meter-name{font-weight:600}
+.pips{display:inline-flex;gap:.2rem}
+.pips img{width:1.45rem;height:auto;display:block}
+.pips img.half{opacity:.55}
+.pips img.off{opacity:.22;filter:grayscale(1)}
+.meter-num{font-variant-numeric:tabular-nums}
+
+.card{background:var(--card);border-radius:1.25rem;padding:1.25rem;margin-top:1rem;border:1.5px solid var(--line)}
+.card > h2{margin-bottom:.35rem}
+.lede{color:var(--muted);margin-bottom:1rem;max-width:36rem}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.5rem 1.15rem;border-radius:.6rem;border:2px solid var(--crimson);background:var(--crimson);color:#fff;font-weight:600;cursor:pointer}
+.btn.quiet{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.sky .btn{border-color:var(--sky-ink);background:var(--sky-ink);color:#F4F1E8}
+.sky[data-sky=stormy] .btn{color:#16181A}
+
+/* Seven-day outlook */
+.week{position:relative;display:flex;gap:.5rem;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 0 .5rem;margin:0;list-style:none}
+.week li{flex:1 0 5.4rem;min-width:0;scroll-snap-align:start;display:flex}
+.week li.none{flex-basis:100%;display:block;color:var(--muted);padding:.75rem 0}
+.week button{flex:1;min-width:0;display:block;text-align:center;cursor:pointer;border-radius:.9rem;padding:.6rem .35rem .7rem;border:1.5px solid var(--line);border-bottom:.5rem solid var(--phase);background:linear-gradient(176deg,#C9CDCB,#DAD8CE)}
+.week button.today{border-color:var(--ink);border-bottom-color:var(--phase)}
+.week button[aria-pressed=true]{box-shadow:0 0 0 3px var(--crimson)}
+.week{padding:4px 4px .6rem}
+.week .wd{font-weight:600}
+.week .dn{color:var(--muted);--dh:1.15rem;display:flex;justify-content:center;gap:.3rem;align-items:flex-end;font-size:.8125rem}
+.week .wx{width:3.9rem;margin:.35rem auto .2rem}
+.week .wn{font-size:.8125rem;line-height:1.25}
+.week .ache{font-size:.75rem;font-weight:600;line-height:1.2;margin-top:.3rem;color:#8C0017;display:flex;gap:.2rem;justify-content:center;align-items:center}
+.week .ache img{height:1rem;width:auto}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:.75rem 0 0;font-size:.8125rem;color:var(--muted);padding:0;list-style:none}
+.legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:.2rem;background:var(--phase);margin-right:.35rem;vertical-align:-.08rem}
+
+/* Check-in */
+.field{border:0;padding:0;margin:0 0 1.1rem;min-width:0}
+.field legend,.label{font-weight:600;padding:0;margin-bottom:.4rem;display:block}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,3.4rem));gap:.45rem}
+.scale button{aspect-ratio:1;border-radius:50%;border:2px solid var(--ink);background:transparent;cursor:pointer;display:grid;place-items:center;--dh:1.5rem}
+.scale button[aria-pressed=true]{background:var(--crimson);border-color:var(--crimson);color:#fff}
+.ends{display:flex;justify-content:space-between;max-width:18.8rem;font-size:.8125rem;color:var(--muted);margin-top:.3rem}
+.chips{display:flex;flex-wrap:wrap;gap:.45rem}
+.chips button{min-height:2.5rem;padding:.3rem .9rem;border-radius:.6rem;border:1.5px solid var(--line);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem}
+.chips button img{height:1.3rem;width:auto}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.chips button.new{border-style:dashed;border-color:var(--ink)}
+.own{display:inline-flex;align-items:center;gap:.6rem;border:1.5px solid var(--line);border-radius:.6rem;padding:.2rem .8rem}
+#own-words .note{margin-top:.6rem}
+.chips button.flow[aria-pressed=true]{border-color:var(--crimson);background:#F6DADF;color:var(--ink)}
+.when{display:flex;flex-wrap:wrap;gap:0 1rem}
+.entries{list-style:none;margin:0 0 1.1rem;padding:0;display:grid;gap:.4rem}
+.entries li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;border:1.5px solid var(--line);border-radius:.6rem;padding:.5rem .75rem}
+.entries li.editing{border-color:var(--crimson)}
+.link{background:none;border:0;padding:.2rem 0;font-weight:600;text-decoration:underline;cursor:pointer;min-height:2rem}
+.unlock input{min-width:0;flex:1 1 12rem;background:#fff;color:#16181A;border:1.5px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;min-height:2.75rem}
+.sky .unlock .btn{flex:none}
+input[type=date],input[type=time],input[type=number],textarea{background:#fff;border:1.5px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;min-height:2.75rem}
+textarea{width:100%;min-height:5rem;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+.msg{font-weight:600}
+.note{font-size:.9375rem;color:var(--muted)}
+.banner{border:1.5px solid var(--ink);border-radius:1rem;padding:.75rem 1rem;margin-top:1rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between}
+
+/* Calendar */
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem}
+.cal-head h3{font-size:1.3rem}
+.nav{width:2.75rem;height:2.75rem;border-radius:50%;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-size:1.2rem}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem}
+.cal .dow{text-align:center;font-size:.8125rem;color:var(--muted);padding-bottom:.2rem}
+.cal button{position:relative;min-height:4.4rem;border-radius:.6rem;border:1.5px solid transparent;border-bottom:.35rem solid var(--phase,transparent);background:rgba(22,24,26,.05);cursor:pointer;padding:.3rem 0 0;display:flex;flex-direction:column;align-items:center;gap:.15rem;--dh:1.05rem}
+.cal button.today{border-color:var(--ink);border-bottom-color:var(--phase,var(--ink))}
+.cal button[aria-pressed=true]{background:rgba(22,24,26,.15)}
+.cal .wx{width:2.1rem}
+.cal .dot{width:1.25rem;display:block;margin-top:.15rem}
+.cal .dot img{display:block;width:100%;height:auto;opacity:var(--o,1)}
+.cal .assumed{display:block;opacity:.45}
+.cal .flow{position:absolute;top:.2rem;right:.15rem;height:1.05rem;width:auto}
+.cal .flow.guess{opacity:.45;filter:grayscale(.3)}
+.detail{margin-top:1rem;border-top:1.5px solid var(--line);padding-top:1rem;display:grid;gap:.6rem}
+.detail h3{font-size:1.2rem}
+
+/* Looking back */
+.ranges{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0 1rem;align-items:center}
+.ranges button{min-height:2.5rem;padding:.3rem 1rem;border-radius:.6rem;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600}
+.ranges button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.track{display:inline-flex;align-items:center;gap:.5rem;font-weight:600;margin-left:auto}
+.track select{font:inherit;font-weight:400;min-height:2.5rem;padding:.3rem .6rem;border-radius:.6rem;border:1.5px solid var(--line);background:#fff;color:var(--ink);max-width:12rem}
+.keys .dia{display:inline-block;width:.6rem;height:.6rem;background:var(--ink);transform:rotate(45deg);margin:0 .5rem 0 .15rem;vertical-align:.05em}
+th.sh,td.sh{padding-left:1.25rem;white-space:nowrap}
+.bar{display:inline-block;width:5rem;height:.6rem;border-radius:.3rem;background:rgba(22,24,26,.1);vertical-align:middle;margin-right:.4rem;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:.3rem}
+.keys{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;list-style:none;margin:0 0 .4rem;padding:0;font-size:.875rem}
+.keys i{display:inline-block;width:1.3rem;height:0;border-top:3px solid var(--k);margin-right:.4rem;vertical-align:.28em}
+.keys img{height:1rem;width:auto;vertical-align:-.15em;margin-right:.3rem}
+.chart{position:relative;min-height:15rem;border-radius:.5rem}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font:500 12px var(--body);fill:var(--muted)}
+.chart .endlab{fill:var(--ink);font-weight:600}
+.tip{position:absolute;top:.25rem;pointer-events:none;background:var(--card);border:1.5px solid var(--ink);border-radius:.5rem;padding:.4rem .6rem;font-size:.8125rem;line-height:1.45;white-space:nowrap;z-index:2}
+.tip b{font-weight:600}
+.tip i{display:inline-block;width:.9rem;border-top:3px solid var(--k);margin-right:.35rem;vertical-align:.28em}
+.cal{position:relative}
+.caltip{white-space:normal;width:max-content;max-width:min(16rem,100%);top:0;left:0}
+.tableview{margin:.5rem 0 1rem}
+.tableview summary{font:600 .9375rem var(--body)}
+.tableview div{max-height:18rem;overflow:auto}
+.sumlist{margin:0 0 1rem;padding-left:1.1rem;display:grid;gap:.35rem}
+/* Picture, share, patterns, setup */
+.poster{display:block;width:100%;height:auto;border-radius:.75rem;border:1.5px solid var(--line);margin-bottom:.9rem}
+.share-text{white-space:pre-wrap;border:1.5px dashed var(--line);border-radius:.75rem;padding:.9rem 1rem;margin-bottom:.9rem}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:.45rem .5rem .45rem 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:.875rem}
+td.n,th.n{text-align:right;padding-right:0;padding-left:.5rem}
+.plain{margin:.75rem 0 0;padding-left:1.1rem;display:grid;gap:.35rem}
+.log{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.6rem}
+.log li{border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.log .when{font-weight:600}
+h3.sub{font-size:1.2rem;margin-top:1.25rem}
+.setup{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));margin-bottom:1rem}
+.setup input{width:100%}
+details summary{cursor:pointer;font:600 1.3rem var(--display)}
+details[open] summary{margin-bottom:.75rem}
+.research{display:grid;gap:.75rem;max-width:38rem}
+.research ul{margin:0;padding-left:1.1rem;display:grid;gap:.5rem}
+.research a{color:inherit}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="brand"><img src="assets/logo.jpg" alt="LaurenAppL" width="441" height="304"><span class="mark">Cycle weather</span></span>
+    <span class="status" id="status" role="status">Loading the log…</span>
+  </header>
+
+  <main>
+    <section class="sky" id="sky" data-sky="cloudy" aria-live="polite"></section>
+    <div id="pending"></div>
+
+    <section class="card" aria-labelledby="week-h">
+      <h2 id="week-h">The week ahead</h2>
+      <p class="lede" id="week-lede">Tap a day to see it up top. A forecast, so expect it to be wrong sometimes; check-ins make it less wrong.</p>
+      <ol class="week" id="week" aria-label="Seven-day forecast"></ol>
+      <ul class="legend" id="legend"></ul>
+    </section>
+
+    <section class="card" id="checkin-card" aria-labelledby="ci-h">
+      <h2 id="ci-h">Check in</h2>
+      <p class="lede">Ten seconds. Tap what's true, skip what isn't. Check in as often as the day changes: each one keeps its own time.</p>
+      <form id="checkin" novalidate>
+        <div class="when">
+          <div class="field"><label class="label" for="ci-date">Day</label><input type="date" id="ci-date"></div>
+          <div class="field"><label class="label" for="ci-time">Time</label><input type="time" id="ci-time"></div>
+        </div>
+        <div id="scales"></div>
+        <div class="field">
+          <span class="label" id="feels-l">How it felt</span>
+          <div class="chips" id="feels" role="group" aria-labelledby="feels-l"></div>
+        </div>
+        <div class="field">
+          <span class="label" id="tags-l">What was going on</span>
+          <div class="chips" id="tags" role="group" aria-labelledby="tags-l"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="ci-note">Anything else</label>
+          <textarea id="ci-note" maxlength="500" placeholder="A line about the day, if you want one" aria-describedby="ci-note-hint"></textarea>
+          <p class="note" id="ci-note-hint">Feeling words you type here, like restless, are picked up and added to “How it felt”. Put a # in front of any other word to teach it, like #fizzy.</p>
+        </div>
+        <div id="ci-day"></div>
+        <div class="row">
+          <button class="btn" type="submit" id="ci-save">Save check-in</button>
+          <span class="msg" id="ci-msg" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="cal-h">
+      <h2 id="cal-h" class="vh">Calendar</h2>
+      <div class="cal-head">
+        <button class="nav" type="button" id="cal-prev" aria-label="Previous month">‹</button>
+        <h3 id="cal-title"></h3>
+        <button class="nav" type="button" id="cal-next" aria-label="Next month">›</button>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="detail" id="detail" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="back-card" aria-labelledby="back-h">
+      <h2 id="back-h">Looking back</h2>
+      <div class="ranges" role="group" aria-label="How far back">
+        <button type="button" data-range="month" aria-pressed="true">Month</button>
+        <button type="button" data-range="quarter" aria-pressed="false">3 months</button>
+        <button type="button" data-range="year" aria-pressed="false">Year</button>
+        <label class="track" for="back-tag">Track a word <select id="back-tag"></select></label>
+      </div>
+      <div class="cal-head">
+        <button class="nav" type="button" id="back-prev" aria-label="Earlier">‹</button>
+        <h3 id="back-title"></h3>
+        <button class="nav" type="button" id="back-next" aria-label="Later">›</button>
+      </div>
+      <ul class="keys" id="back-keys"></ul>
+      <div class="chart" id="chart" tabindex="0" role="img" aria-label=""></div>
+      <details class="tableview"><summary>Show the numbers as a table</summary><div id="back-table"></div></details>
+      <div id="back-summary"></div>
+    </section>
+
+    <section class="card" id="picture-card" aria-labelledby="pic-h">
+      <h2 id="pic-h">The forecast as a picture</h2>
+      <p class="lede">Four weeks on one picture, for somewhere this page can't go. Make a new one whenever the forecast moves.</p>
+      <img class="poster" id="poster" alt="" hidden>
+      <div class="row">
+        <button class="btn" type="button" id="pic-make">Make the picture</button>
+        <button class="btn quiet" type="button" id="pic-save" hidden>Save picture</button>
+        <span class="msg" id="pic-msg" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="share-h">
+      <h2 id="share-h">Pass it on in words</h2>
+      <p class="lede">Today and the week in plain words, ready to paste into a chat.</p>
+      <div class="share-text" id="share-text"></div>
+      <div class="row">
+        <button class="btn quiet" type="button" id="share-copy">Copy forecast</button>
+        <span class="msg" id="share-msg" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="pat-h">
+      <h2 id="pat-h">What the log says</h2>
+      <div id="patterns"></div>
+      <h3 class="sub">Recent check-ins</h3>
+      <ul class="log" id="log-list"></ul>
+    </section>
+
+    <section class="card" id="words-card" aria-labelledby="words-h" hidden>
+      <h2 id="words-h" class="vh">Your words</h2>
+      <div id="own-words"></div>
+    </section>
+
+    <section class="card" id="setup-card" aria-labelledby="setup-h">
+      <h2 id="setup-h">Cycle settings</h2>
+      <p class="lede" id="setup-lede">The forecast counts from the first day of a period.</p>
+      <form id="setup" novalidate>
+        <div class="setup">
+          <div><label class="label" for="set-start">Last period started</label><input type="date" id="set-start"></div>
+          <div><label class="label" for="set-len">Usual cycle, in days</label><input type="number" id="set-len" min="18" max="45" inputmode="numeric" value="27"></div>
+          <div><label class="label" for="set-flow">Usual period, in days</label><input type="number" id="set-flow" min="2" max="9" inputmode="numeric" value="5"></div>
+        </div>
+        <div class="row">
+          <button class="btn quiet" type="submit" id="set-save">Save settings</button>
+          <button class="btn quiet" type="button" id="set-export" hidden>Download all my data</button>
+          <span class="msg" id="set-msg" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" id="owner-unlock" hidden>
+      <details>
+        <summary>Owner unlock</summary>
+        <p class="lede">You're viewing. If this is your tracker, paste your own key to edit on this device.</p>
+        <form class="unlock" data-unlock><label class="label" for="key-in-2">Owner key</label><div class="row"><input type="password" id="key-in-2" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Unlock</button></div></form>
+      </details>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Where the starting forecast comes from</summary>
+        <div class="research">
+          <p>Before there's a log to learn from, the forecast uses a starting curve drawn from research on ADHD and the menstrual cycle. Oestrogen supports dopamine, so the working theory is that attention and mood regulation dip when oestrogen is low or falling.</p>
+          <ul>
+            <li><strong>Around the period.</strong> In 106 adults with ADHD who rated symptoms daily, about half showed a clear cycle pattern, and worsening most often peaked at and just after the period started, with the premenstrual days less often the worst (Ross and colleagues, a 2026 preprint, not yet peer reviewed). A 30-person study of women on stimulant medication also found symptoms worst during the period and mildest the week after (Zaritsky and colleagues, 2026).</li>
+            <li><strong>After ovulation.</strong> In 103 young women followed for a month, the days after ovulation carried more hyperactivity, and the mid-luteal stretch looked steadier for attention (Martel and colleagues, 2025). An earlier study of 32 students pointed the same way (Roberts and colleagues, 2018).</li>
+            <li><strong>Premenstrual mood.</strong> Severe premenstrual mood symptoms are far more common with ADHD: 31% to 41% screened positive for PMDD against 10% without ADHD in a UK study of 715 (Broughton and colleagues, 2025), and 45% of 209 women at a Dutch ADHD clinic reported PMDD symptoms (Dorani and colleagues, 2021).</li>
+            <li><strong>Medication.</strong> Nine women whose usual stimulant dose felt weaker premenstrually did better on a clinician-adjusted premenstrual dose (de Jong and colleagues, 2023). That is a small case series and a conversation for a prescriber.</li>
+          </ul>
+          <p>The strongest finding in all of it is that the pattern is personal: when the dip falls, and whether there is one, differs from person to person. So the starting curve is only a first guess, with its lows at the end of the cycle and the first days of the period, and after one full cycle of check-ins your own days outweigh it.</p>
+          <p>This is a planning aid. It can't diagnose anything, and it isn't a contraception or fertility tool.</p>
+          <p>Sources: <a href="https://globalresearchspace.com/space?star=W7225823007">Ross et al. 2026 (preprint)</a>, <a href="https://journals.sagepub.com/doi/10.1177/10870547251400038">Zaritsky et al. 2026</a>, <a href="https://link.springer.com/article/10.1007/s10862-025-10245-5">Martel et al. 2025</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5803442/">Roberts et al. 2018</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/40528384/">Broughton et al. 2025</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/33302160/">Dorani et al. 2021</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/38152361/">de Jong et al. 2023</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12277363/">Kooij et al. 2025 (review)</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10872410/">Eng et al. 2024 (theory)</a>.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+</div>
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
