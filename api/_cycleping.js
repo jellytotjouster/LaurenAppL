@@ -51,6 +51,14 @@ const PHASE = {
   luteal: ['Settling weather', 'The luteal stretch has started. Energy comes down from its peak, and this part is often fairly steady.'],
   premenstrual: ['Clouds gathering', 'The premenstrual days have started. Focus, patience and mood can run thin. What helps: fewer demands, regular food, extra patience.'],
 };
+// the same moments, said to Lauren herself
+const MINE = {
+  menstrual: 'Your period is due today by the dates. The first couple of days are usually the heaviest going. Warmth, easy food and plans that can flex.',
+  follicular: "You're into the week after your period, usually the clearest and steadiest stretch of the cycle.",
+  ovulatory: 'The ovulation window: energy usually peaks, with a restless, impulsive edge.',
+  luteal: 'The luteal stretch has started. Energy comes down from its peak, and this part is often fairly steady.',
+  premenstrual: 'The premenstrual days have started. Focus, patience and mood can run thin. Fewer demands, regular food, and no verdicts on yourself.',
+};
 const NAME = { menstrual: 'period', follicular: 'follicular', ovulatory: 'ovulation window', luteal: 'luteal', premenstrual: 'premenstrual' };
 export const londonDay = (ms = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 const weekday = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' }).format(new Date(d + 'T00:00:00Z'));
@@ -73,7 +81,7 @@ export function dayLogs(logs) {
 const wxOf = (p) => { const w = E.weather(p.score, p.phase); return { ...w, name: WX[w.type] + (w.windy ? ', gusty' : '') }; };
 const rough = (p) => /showers|stormy/.test(wxOf(p).type);
 
-// The morning's pings for the viewer, given what they chose. Each has a key so it is only ever sent once.
+// The morning's pings: the viewer's choices, and a phase change for Lauren herself if she asked for it. Each has a key so it is only ever sent once.
 export function morningPings(data, today) {
   const prefs = { ...DEFAULTS, ...(data.prefs && data.prefs.viewer) };
   const M = E.buildModel(dayLogs(data.logs), data.settings || {}, today);
@@ -84,6 +92,7 @@ export function morningPings(data, today) {
     const [title, body] = PHASE[now.phase];
     out.push({ key: 'phase', kind: 'phase', title, body });
   }
+  if (data.prefs && data.prefs.owner && data.prefs.owner.phase && at(-1).phase !== now.phase) out.push({ key: 'phase-me', kind: 'phase', to: 'owner', title: PHASE[now.phase][0], body: MINE[now.phase] });
   if (prefs.daily) out.push({ key: 'daily', kind: 'daily', title: `Today: ${wxOf(now).name}`, body: `Day ${now.loc.day} of ${now.loc.len}, ${NAME[now.phase]}. Forecast mood ${now.score.mood.toFixed(1)}, energy ${now.score.energy.toFixed(1)}, focus ${now.score.focus.toFixed(1)} out of 5.` });
   if (prefs.rough && rough(at(2)) && !rough(at(1)) && !rough(now)) out.push({ key: 'rough', kind: 'rough', title: `Rough patch likely from ${weekday(E.addDays(today, 2))}`, body: `The forecast turns to ${wxOf(at(2)).name.toLowerCase()} in two days. A good moment to keep plans light.` });
   if (prefs.cramps && at(1).pain.cycles && !now.pain.cycles) out.push({ key: 'cramps', kind: 'cramps', title: 'Cramps likely tomorrow', body: 'Going by earlier cycles, tomorrow is a likely day for cramps or pain.' });

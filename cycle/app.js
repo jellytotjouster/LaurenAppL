@@ -738,11 +738,12 @@ function renderPings() {
   if (!card.contains(document.activeElement)) {
     for (const box of list.querySelectorAll("[data-ping]")) box.checked = !!p[box.dataset.ping];
     $("ping-reminder").checked = (S.prefs.owner || {}).reminder !== false;
+    $("ping-phase-me").checked = (S.prefs.owner || {}).phase === true;
   }
   const chosen = PINGS.filter(([k]) => p[k]).length;
   $("pings-sum").textContent = chosen ? `Pings to send: ${chosen} chosen` : "Pings to send: none chosen";
   $("pings-lede").textContent = S.pings.connected ? "Connected to the Vibe Lab. Morning pings go out around half past seven, and the others as they happen." : "Not connected to the Vibe Lab yet. Choices are saved now, and pings start once it's connected.";
-  $("ping-reminder").disabled = S.readOnly;
+  $("ping-reminder").disabled = $("ping-phase-me").disabled = S.readOnly;
   $("hook-box").hidden = S.readOnly;
 }
 function renderPending() {
@@ -1371,9 +1372,9 @@ function wire() {
   });
   $("pings-card").addEventListener("change", async (e) => {
     const t = e.target;
-    if (!HOST || !(t.dataset.ping || t.id === "ping-reminder")) return;
+    if (!HOST || !(t.dataset.ping || t.id === "ping-reminder" || t.id === "ping-phase-me")) return;
     const who = t.dataset.ping ? "viewer" : "owner";
-    const body = t.dataset.ping ? { ...pingPrefs(), [t.dataset.ping]: t.checked } : { ...(S.prefs.owner || {}), reminder: t.checked };
+    const body = t.dataset.ping ? { ...pingPrefs(), [t.dataset.ping]: t.checked } : { ...(S.prefs.owner || {}), [t.id === "ping-phase-me" ? "phase" : "reminder"]: t.checked };
     try {
       const r = await HOST.call(`/prefs/${who}`, { method: "PUT", body: JSON.stringify(body) });
       if (!r.ok) throw new Error(String(r.status));
