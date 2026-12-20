@@ -7,6 +7,7 @@
 // Each key is 30 random bytes, so a fingerprint cannot be turned back into its key.
 // To replace a key: make a new long random one, put its fingerprint here (or in the matching environment variable), and deploy.
 import crypto from 'node:crypto';
+import { passkeyRoute, sessionRole } from './_cyclepass.js';
 
 const FILE = 'cycle-weather/data.json';
 const MAX_BODY = 64 * 1024;          // one day of check-ins is a few hundred bytes
@@ -30,12 +31,14 @@ const sameKey = (given, print) => {
   if (typeof given !== 'string' || given.length < 24 || !/^[0-9a-f]{64}$/.test(String(print))) return false;
   return crypto.timingSafeEqual(crypto.createHash('sha256').update(given).digest(), Buffer.from(print, 'hex'));
 };
-function roleOf(req) {
+// Who is asking: a key, or a session earned with a passkey ("s." in front).
+async function roleOf(req) {
   const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-  if (!m) return null;
-  if (sameKey(m[1], PRINT.owner)) return 'owner';
-  if (sameKey(m[1], PRINT.viewer)) return 'viewer';
-  return null;
+  if (!m) return { role: null, byKey: false };
+  if (m[1].startsWith('s.')) return { role: await sessionRole(m[1].slice(2)), byKey: false };
+  if (sameKey(m[1], PRINT.owner)) return { role: 'owner', byKey: true };
+  if (sameKey(m[1], PRINT.viewer)) return { role: 'viewer', byKey: true };
+  return { role: null, byKey: false };
 }
 async function readJson(req) {
   let text = '';
@@ -80,10 +83,16 @@ async function save(was, data) {
 
 export default async function handler(req, res) {
   try {
-    const role = roleOf(req);
-    if (!role) return send(res, 401, { error: 'locked' });
+    const { role, byKey } = await roleOf(req);
     const url = new URL(req.url, 'http://x');
     const path = String(url.searchParams.get('path') || '').replace(/^\/+|\/+$/g, '');
+
+    if (req.method === 'POST' && path.startsWith('auth/')) {
+      // adding a passkey needs the key itself, not a session: a passkey can't mint more passkeys
+      const [status, out] = await passkeyRoute(req, path.slice(5), byKey ? role : null, await readJson(req));
+      return send(res, status, out);
+    }
+    if (!role) return send(res, 401, { error: 'locked' });
 
     if (req.method === 'GET' && path === '') {
       const { data } = await load();

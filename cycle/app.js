@@ -216,6 +216,57 @@ const queue = (key, fn) => (chains[key] = (chains[key] || Promise.resolve()).cat
 
 // Outside Claude the tracker talks to a small web API instead (see README.md): set window.CYCLE_CONFIG = { api: "/api/cycle-weather" }.
 const HOST = window.CYCLE_CONFIG && typeof window.CYCLE_CONFIG.api === "string" ? window.CYCLE_CONFIG : null;
+// Face ID, Touch ID, a fingerprint or the screen lock: whatever passkeys use on this device.
+// Only when the page is opened directly. Inside another site's window browsers don't offer it.
+const canFace = () => !!(HOST && !HOST.framed && window.PublicKeyCredential && navigator.credentials);
+const viaKey = () => !!(HOST && HOST.key && !HOST.key.startsWith("s."));
+const toBuf = (s) => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const toB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const credJSON = (c) => {
+  const r = c.response;
+  const out = { id: c.id, rawId: toB64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {}, authenticatorAttachment: c.authenticatorAttachment || undefined, response: { clientDataJSON: toB64(r.clientDataJSON) } };
+  if (r.attestationObject) {
+    out.response.attestationObject = toB64(r.attestationObject);
+    if (r.getTransports) out.response.transports = r.getTransports();
+  } else {
+    out.response.authenticatorData = toB64(r.authenticatorData);
+    out.response.signature = toB64(r.signature);
+    if (r.userHandle) out.response.userHandle = toB64(r.userHandle);
+  }
+  return out;
+};
+const postJSON = async (path, body) => {
+  const r = await HOST.call("/" + path, { method: "POST", body: JSON.stringify(body || {}) });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+};
+function startSession(token) {
+  HOST.key = "s." + token;
+  HOST.hasPass = true;
+  try {
+    sessionStorage.setItem(HOST.sessionStore, HOST.key);
+    localStorage.setItem(HOST.passStore, "1");
+    localStorage.removeItem(HOST.keyStore); // the key is no longer kept on this device
+  } catch { /* storage can be blocked: it still works until the tab closes */ }
+}
+async function faceSetup() {
+  const o = await postJSON("auth/register-options");
+  const cred = await navigator.credentials.create({
+    publicKey: { ...o, challenge: toBuf(o.challenge), user: { ...o.user, id: toBuf(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: toBuf(c.id) })) },
+  });
+  const done = await postJSON("auth/register-verify", credJSON(cred));
+  startSession(done.token);
+}
+async function faceUnlock() {
+  const o = await postJSON("auth/login-options");
+  const cred = await navigator.credentials.get({ publicKey: { ...o, challenge: toBuf(o.challenge), allowCredentials: (o.allowCredentials || []).map((c) => ({ ...c, id: toBuf(c.id) })) } });
+  const done = await postJSON("auth/login-verify", credJSON(cred));
+  startSession(done.token);
+  S.sync = "connecting";
+  S.readOnly = false;
+  render();
+  await connectHosted.pull();
+}
 async function connectHosted() {
   const url = HOST.api.replace(/\/$/, "");
   const q = HOST.project ? `?project=${encodeURIComponent(HOST.project)}` : "";
@@ -420,7 +471,10 @@ function setHero(sky, html) {
 const unlockForm = (label) => `<form class="unlock" data-unlock><label class="label" for="key-in">${label}</label><div class="row"><input type="password" id="key-in" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Unlock</button></div></form>`;
 function renderHero(M) {
   if (S.sync === "locked") {
-    return setHero("cloudy", scene("cloudy", false, 1) + `<div class="sky-text"><div><p class="sky-when">Cycle weather</p><h1>Locked</h1></div><p>${HOST && HOST.key ? "That key didn't open it. Paste the key again, or open your own link." : "This tracker is private. Paste your key to open it, or open the link you were given."}</p>${unlockForm("Your key")}</div>`);
+    const face = canFace() ? `<div class="row"><button class="btn" type="button" data-face="unlock">Unlock with Face ID</button><span class="msg" id="face-msg" role="status"></span></div><p class="sky-note">Or Touch ID, a fingerprint or your screen lock, whichever this device uses.</p>` : "";
+    const key = HOST && HOST.hasPass && canFace() ? `<details class="keyalt"><summary>Use a key instead</summary>${unlockForm("Your key")}</details>` : unlockForm("Your key");
+    const why = viaKey() ? "That key didn't open it. Paste the key again, or open your own link." : face ? (HOST.hasPass ? "This tracker is private." : "This tracker is private. If Face ID is set up on this device, use it. Otherwise open the link you were given.") : "This tracker is private. Paste your key to open it, or open the link you were given.";
+    return setHero("cloudy", scene("cloudy", false, 1) + `<div class="sky-text"><div><p class="sky-when">Cycle weather</p><h1>Locked</h1></div><p>${why}</p>${face}${key}</div>`);
   }
   if (!M.starts.length) {
     return setHero(
@@ -656,11 +710,15 @@ function renderPending() {
   $("owner-unlock").hidden = !(HOST && S.sync === "shared" && S.readOnly);
   $("set-export").hidden = !(HOST && S.sync === "shared" && !S.readOnly);
   const n = Object.keys(S.local.logs).length;
+  const face = S.sync === "shared" && canFace() && viaKey() && !HOST.hasPass
+    ? `<div class="banner"><span>This device opens the tracker with a saved key. Switch it to Face ID, and the key is no longer kept here.</span><span class="row"><button class="btn" type="button" data-face="setup">Set up Face ID</button><span class="msg" id="face-msg" role="status"></span></span></div>`
+    : "";
   if (S.sync !== "shared" || S.readOnly || (!n && !S.local.settings.lastStart)) {
-    el.innerHTML = "";
+    if (el.dataset.shown !== face) el.innerHTML = el.dataset.shown = face;
     return;
   }
-  el.innerHTML = `<div class="banner"><span>${n ? `${n} ${n === 1 ? "check-in" : "check-ins"} saved on this device ${n === 1 ? "isn't" : "aren't"} in the shared log yet.` : "Settings saved on this device aren't in the shared log yet."}</span><button class="btn quiet" type="button" id="pending-add">Add to the shared log</button></div>`;
+  el.dataset.shown = "";
+  el.innerHTML = face + `<div class="banner"><span>${n ? `${n} ${n === 1 ? "check-in" : "check-ins"} saved on this device ${n === 1 ? "isn't" : "aren't"} in the shared log yet.` : "Settings saved on this device aren't in the shared log yet."}</span><button class="btn quiet" type="button" id="pending-add">Add to the shared log</button></div>`;
 }
 
 function render() {
@@ -1134,6 +1192,21 @@ function wire() {
       S.range.anchor = ym(y, m - 1 + step);
       return renderBack(model());
     }
+    if (b.dataset.face) {
+      b.disabled = true;
+      try {
+        if (b.dataset.face === "setup") {
+          await faceSetup();
+          render();
+          $("pending").innerHTML = `<div class="banner"><span>Face ID is set up on this device. Next time, open the tracker and unlock with it.</span></div>`;
+        } else await faceUnlock();
+      } catch (err) {
+        b.disabled = false;
+        const m = $("face-msg");
+        if (m) m.textContent = err && err.name === "NotAllowedError" ? "Cancelled. Try again when you're ready." : b.dataset.face === "setup" ? "Face ID couldn't be set up here. The saved key still works." : "That didn't unlock it. Try again, or use your link.";
+      }
+      return;
+    }
     if (b.id === "set-export") {
       try {
         const r = await HOST.call("/export", { method: "GET" });
@@ -1227,7 +1300,7 @@ function wire() {
     e.preventDefault();
     const key = f.querySelector("input").value.trim();
     if (!key || !HOST) return;
-    try { localStorage.setItem(HOST.keyStore || "cycle-weather:key", key); } catch { /* it still works for this visit */ }
+    try { if (!HOST.hasPass || HOST.framed) localStorage.setItem(HOST.keyStore || "cycle-weather:key", key); } catch { /* it still works for this visit */ }
     HOST.key = key;
     S.sync = "connecting";
     S.readOnly = false;
