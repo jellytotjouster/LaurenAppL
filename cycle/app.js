@@ -288,6 +288,10 @@ async function connectHosted() {
     try {
       const r = await call("", { method: "GET" });
       if (r.status === 401 || r.status === 403) {
+        try {
+          if (localStorage.getItem(HOST.keyStore) === HOST.key) localStorage.removeItem(HOST.keyStore);
+          if (sessionStorage.getItem(HOST.sessionStore) === HOST.key) sessionStorage.removeItem(HOST.sessionStore);
+        } catch { /* nothing saved to clear */ }
         S.sync = "locked"; // no key, or the wrong one: nothing is shown and nothing is saved
         busy = false;
         return render();
@@ -471,10 +475,13 @@ function setHero(sky, html) {
 const unlockForm = (label) => `<form class="unlock" data-unlock><label class="label" for="key-in">${label}</label><div class="row"><input type="password" id="key-in" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Unlock</button></div></form>`;
 function renderHero(M) {
   if (S.sync === "locked") {
-    const face = canFace() ? `<div class="row"><button class="btn" type="button" data-face="unlock">Unlock with Face ID</button><span class="msg" id="face-msg" role="status"></span></div><p class="sky-note">Or Touch ID, a fingerprint or your screen lock, whichever this device uses.</p>` : "";
-    const key = HOST && HOST.hasPass && canFace() ? `<details class="keyalt"><summary>Use a key instead</summary>${unlockForm("Your key")}</details>` : unlockForm("Your key");
-    const why = viaKey() ? "That key didn't open it. Paste the key again, or open your own link." : face ? (HOST.hasPass ? "This tracker is private." : "This tracker is private. If Face ID is set up on this device, use it. Otherwise open the link you were given.") : "This tracker is private. Paste your key to open it, or open the link you were given.";
-    return setHero("cloudy", scene("cloudy", false, 1) + `<div class="sky-text"><div><p class="sky-when">Cycle weather</p><h1>Locked</h1></div><p>${why}</p>${face}${key}</div>`);
+    const set = canFace() && HOST.hasPass;
+    const face = set
+      ? `<div class="row"><button class="btn" type="button" data-face="unlock">Unlock with Face ID</button><span class="msg" id="face-msg" role="status"></span></div><p class="sky-note">Or Touch ID, a fingerprint or your screen lock, whichever this device uses.</p>`
+      : canFace() ? `<p class="sky-note">Face ID isn't set up on this device yet. Open your own link once, and the tracker will offer it. <button class="link" type="button" data-face="unlock">I set it up on another device</button> <span class="msg" id="face-msg" role="status"></span></p>` : "";
+    const key = set ? `<details class="keyalt"><summary>Use a key instead</summary>${unlockForm("Your key or your link")}</details>` : unlockForm("Your key or your link");
+    const why = viaKey() ? "That key didn't open it. Open your own link, or paste it here." : "This tracker is private. Open the link you were given, or paste it here.";
+    return setHero("cloudy", scene("cloudy", false, 1) + `<div class="sky-text"><div><p class="sky-when">Cycle weather</p><h1>Locked</h1></div><p>${why}</p>${set ? face + key : key + face}</div>`);
   }
   if (!M.starts.length) {
     return setHero(
@@ -1203,7 +1210,7 @@ function wire() {
       } catch (err) {
         b.disabled = false;
         const m = $("face-msg");
-        if (m) m.textContent = err && err.name === "NotAllowedError" ? "Cancelled. Try again when you're ready." : b.dataset.face === "setup" ? "Face ID couldn't be set up here. The saved key still works." : "That didn't unlock it. Try again, or use your link.";
+        if (m) m.textContent = err && err.name === "NotAllowedError" ? "Cancelled. Try again when you're ready." : b.dataset.face === "setup" ? "Face ID couldn't be set up here. The saved key still works." : "That didn't unlock it. If Face ID isn't set up for this tracker yet, open your own link first.";
       }
       return;
     }
@@ -1298,7 +1305,8 @@ function wire() {
     const f = e.target.closest("[data-unlock]");
     if (!f) return;
     e.preventDefault();
-    const key = f.querySelector("input").value.trim();
+    const typed = f.querySelector("input").value.trim();
+    const key = (/[#&]k=([A-Za-z0-9_-]+)/.exec(typed) || [])[1] || typed; // the whole link, or only the key
     if (!key || !HOST) return;
     try { if (!HOST.hasPass || HOST.framed) localStorage.setItem(HOST.keyStore || "cycle-weather:key", key); } catch { /* it still works for this visit */ }
     HOST.key = key;
