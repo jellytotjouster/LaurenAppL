@@ -8,6 +8,7 @@
 // To replace a key: make a new long random one, put its fingerprint here (or in the matching environment variable), and deploy.
 import crypto from 'node:crypto';
 import { passkeyRoute, sessionRole } from './_cyclepass.js';
+import { loadHook, saveHook, ping, morningPings, eveningPings, checkinPings, sendOnce, londonDay } from './_cycleping.js';
 
 const FILE = 'cycle-weather/data.json';
 const MAX_BODY = 64 * 1024;          // one day of check-ins is a few hundred bytes
@@ -67,7 +68,7 @@ async function load() {
   if (r.statusCode !== 200 || !r.stream) throw Object.assign(new Error('read failed'), { status: 503 });
   const raw = await new Response(r.stream).text();
   const d = JSON.parse(raw);
-  return { raw, data: { logs: d.logs || {}, settings: d.settings || {}, prefs: d.prefs || {}, savedDay: d.savedDay } };
+  return { raw, data: { logs: d.logs || {}, settings: d.settings || {}, prefs: d.prefs || {}, sent: d.sent || {}, savedDay: d.savedDay } };
 }
 async function save(was, data) {
   const { put } = await blob();
@@ -92,11 +93,33 @@ export default async function handler(req, res) {
       const [status, out] = await passkeyRoute(req, path.slice(5), byKey ? role : null, await readJson(req));
       return send(res, status, out);
     }
+    // The daily jobs Vercel runs. They need no key: all they can do is send today's pings, once each.
+    if (req.method === 'GET' && (path === 'cron/morning' || path === 'cron/evening')) {
+      const hook = await loadHook();
+      if (!hook.url) return send(res, 200, { ok: true, sent: 0 });
+      const { raw, data } = await load();
+      const today = londonDay();
+      const went = await sendOnce(hook, data, today, path === 'cron/morning' ? morningPings(data, today) : eveningPings(data, today));
+      if (went.length) await save(raw, data);
+      return send(res, 200, { ok: true, sent: went.length });
+    }
     if (!role) return send(res, 401, { error: 'locked' });
 
     if (req.method === 'GET' && path === '') {
       const { data } = await load();
-      return send(res, 200, { canWrite: role === 'owner', role, logs: data.logs, settings: data.settings, prefs: data.prefs });
+      const hook = await loadHook();
+      return send(res, 200, { canWrite: role === 'owner', role, logs: data.logs, settings: data.settings, prefs: data.prefs, pings: { connected: !!hook.url } });
+    }
+    // Connecting the Vibe Lab: the address it receives pings at, and the secret it checks them with. Owner only.
+    if (path === 'hook') {
+      if (role !== 'owner') return send(res, 403, { error: 'owner only' });
+      if (req.method === 'GET') { const h = await loadHook(); return send(res, 200, h.secret ? h : await saveHook(h.url)); }
+      if (req.method === 'PUT') { const b = await readJson(req); return send(res, 200, await saveHook(typeof b.url === 'string' ? b.url.trim() : '')); }
+    }
+    if (req.method === 'POST' && path === 'hook/test') {
+      if (role !== 'owner') return send(res, 403, { error: 'owner only' });
+      const ok = await ping(await loadHook(), { kind: 'test', to: 'viewer', title: 'Cycle weather is connected', body: 'This is a test ping. The real ones will arrive here.' });
+      return send(res, 200, { ok });
     }
     if (req.method === 'GET' && path === 'export') {
       if (role !== 'owner') return send(res, 403, { error: 'owner only' });
@@ -114,6 +137,13 @@ export default async function handler(req, res) {
       if (log) {
         if (Number.isNaN(Date.parse(log[1] + 'T00:00:00Z'))) return send(res, 400, { error: 'bad day' });
         next.logs[log[1]] = body;
+        // a check-in for today can set off a ping straight away (a low mood, a period starting), if that was chosen
+        if (log[1] === londonDay()) {
+          try {
+            const hook = await loadHook();
+            if (hook.url) await sendOnce(hook, next, log[1], checkinPings(next, log[1], data.logs[log[1]]));
+          } catch { /* a ping that can't be sent never stops a check-in being saved */ }
+        }
       } else if (who) next.prefs[who[1]] = body;
       else next.settings = body;
       await save(raw, next);

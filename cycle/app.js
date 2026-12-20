@@ -126,6 +126,8 @@ const S = {
   month: null,
   pick: null,
   view: null, // a day picked for the big sky; null means today
+  prefs: {}, // who is pinged about what (hosted version only)
+  pings: null,
   range: { kind: "month", anchor: "", tag: "" },
 };
 const today = () => E.todayISO();
@@ -316,6 +318,8 @@ async function connectHosted() {
       const logs = {};
       for (const d of Object.keys(data.logs || {})) if (E.isISO(d)) logs[d] = clean(data.logs[d]);
       S.remote = { logs, settings: cleanSettings(data.settings) };
+      S.prefs = data.prefs && typeof data.prefs === "object" ? data.prefs : {};
+      S.pings = data.pings || null;
       S.readOnly = data.canWrite === false;
       const first = S.sync !== "shared";
       S.sync = "shared";
@@ -712,6 +716,34 @@ function renderSetup(M) {
   $("setup-lede").textContent = M.starts.length > 1 ? `The forecast counts from the first day of a period. ${M.starts.length} period starts on record; working cycle length ${M.L} days.` : "The forecast counts from the first day of a period. After this, marking “Period” in a check-in keeps it up to date.";
 }
 
+/* ---------- pings: what the Vibe Lab is asked to notify about (hosted version only) ---------- */
+const PINGS = [
+  ["phase", "When the phase changes, including a period starting"],
+  ["daily", "A forecast every morning"],
+  ["rough", "Two days before a rough patch"],
+  ["cramps", "The day before cramps are likely"],
+  ["low", "When a low mood is logged"],
+];
+const PING_DEFAULTS = { phase: true, daily: false, rough: false, cramps: false, low: false };
+const pingPrefs = () => ({ ...PING_DEFAULTS, ...(S.prefs.viewer || {}) });
+function renderPings() {
+  const card = $("pings-card");
+  const on = !!(HOST && S.sync === "shared" && S.pings);
+  card.hidden = !on;
+  if (!on) return;
+  const p = pingPrefs();
+  const list = $("pings-list");
+  if (!list.children.length) list.innerHTML = PINGS.map(([k, label]) => `<label class="check"><input type="checkbox" data-ping="${k}"> ${esc(label)}</label>`).join("");
+  if (!card.contains(document.activeElement)) {
+    for (const box of list.querySelectorAll("[data-ping]")) box.checked = !!p[box.dataset.ping];
+    $("ping-reminder").checked = (S.prefs.owner || {}).reminder !== false;
+  }
+  const chosen = PINGS.filter(([k]) => p[k]).length;
+  $("pings-sum").textContent = chosen ? `Pings to send: ${chosen} chosen` : "Pings to send: none chosen";
+  $("pings-lede").textContent = S.pings.connected ? "Connected to the Vibe Lab. Morning pings go out around half past seven, and the others as they happen." : "Not connected to the Vibe Lab yet. Choices are saved now, and pings start once it's connected.";
+  $("ping-reminder").disabled = S.readOnly;
+  $("hook-box").hidden = S.readOnly;
+}
 function renderPending() {
   const el = $("pending");
   $("owner-unlock").hidden = !(HOST && S.sync === "shared" && S.readOnly);
@@ -736,6 +768,7 @@ function render() {
   renderWeek(M);
   renderCheckin(false);
   renderCalendar(M);
+  renderPings();
   renderBack(M);
   $("share-text").textContent = shareText(M) || "The forecast appears here once a period start date is saved.";
   $("share-copy").disabled = !M.starts.length;
@@ -1214,6 +1247,26 @@ function wire() {
       }
       return;
     }
+    if (b.id === "hook-copy") {
+      try {
+        await navigator.clipboard.writeText($("hook-secret").textContent);
+        flash("hook-msg", "Secret copied");
+      } catch {
+        flash("hook-msg", "Copying is blocked here. Select the secret and copy it.");
+      }
+      return;
+    }
+    if (b.id === "hook-test") {
+      b.disabled = true;
+      try {
+        const r = await (await HOST.call("/hook/test", { method: "POST", body: "{}" })).json();
+        flash("hook-msg", r.ok ? "Test ping sent. It should appear in the Vibe Lab." : "The Vibe Lab didn't accept the test ping. Check the address and the secret on its side.");
+      } catch {
+        flash("hook-msg", "The test couldn't be sent.");
+      }
+      b.disabled = false;
+      return;
+    }
     if (b.id === "set-export") {
       try {
         const r = await HOST.call("/export", { method: "GET" });
@@ -1314,6 +1367,46 @@ function wire() {
     S.readOnly = false;
     render();
     connectHosted.pull();
+  });
+  $("pings-card").addEventListener("change", async (e) => {
+    const t = e.target;
+    if (!HOST || !(t.dataset.ping || t.id === "ping-reminder")) return;
+    const who = t.dataset.ping ? "viewer" : "owner";
+    const body = t.dataset.ping ? { ...pingPrefs(), [t.dataset.ping]: t.checked } : { ...(S.prefs.owner || {}), reminder: t.checked };
+    try {
+      const r = await HOST.call(`/prefs/${who}`, { method: "PUT", body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(String(r.status));
+      S.prefs = { ...S.prefs, [who]: body };
+      renderPings();
+      flash("pings-msg", "Saved");
+    } catch {
+      t.checked = !t.checked;
+      flash("pings-msg", "That didn't save. Try again in a moment.");
+    }
+  });
+  $("hook-box").addEventListener("toggle", async (e) => {
+    if (!e.target.open || !HOST) return;
+    try {
+      const h = await (await HOST.call("/hook", { method: "GET" })).json();
+      if (document.activeElement !== $("hook-url")) $("hook-url").value = h.url || "";
+      $("hook-secret").textContent = h.secret || "";
+    } catch {
+      flash("hook-msg", "Couldn't load the connection details.");
+    }
+  });
+  $("hook-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const r = await HOST.call("/hook", { method: "PUT", body: JSON.stringify({ url: $("hook-url").value.trim() }) });
+      if (!r.ok) throw new Error(String(r.status));
+      const h = await r.json();
+      $("hook-secret").textContent = h.secret || "";
+      S.pings = { connected: !!h.url };
+      renderPings();
+      flash("hook-msg", h.url ? "Address saved" : "Disconnected");
+    } catch {
+      flash("hook-msg", "That address wasn't accepted. It has to start with https://www.thevibelab.co.uk/");
+    }
   });
   $("back-tag").addEventListener("change", (e) => {
     S.range.tag = e.target.value;

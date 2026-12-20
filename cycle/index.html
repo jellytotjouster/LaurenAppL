@@ -172,6 +172,18 @@ textarea{width:100%;min-height:5rem;resize:vertical}
 .detail{margin-top:1rem;border-top:1.5px solid var(--line);padding-top:1rem;display:grid;gap:.6rem}
 .detail h3{font-size:1.2rem}
 
+/* Pings */
+.picker{border:1.5px solid var(--line);border-radius:.75rem;padding:.2rem .9rem;margin-bottom:1rem}
+.picker summary{font:600 1rem var(--body);min-height:2.75rem;display:flex;align-items:center;cursor:pointer}
+.picker[open] summary{margin-bottom:.2rem}
+.checks{display:grid;gap:.1rem;padding-bottom:.6rem}
+.check{display:flex;gap:.7rem;align-items:center;min-height:2.6rem;cursor:pointer}
+.check input{width:1.3rem;height:1.3rem;accent-color:var(--crimson);flex:none}
+.check.solo{margin-bottom:.5rem}
+#hook-box{margin-top:.75rem}
+#hook-box summary{font:600 1rem var(--body)}
+#hook-form input{flex:1 1 14rem;min-width:0;background:#fff;border:1.5px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;min-height:2.75rem}
+.secret{font-family:ui-monospace,Menlo,monospace;font-size:.875rem;word-break:break-all;border:1.5px dashed var(--line);border-radius:.6rem;padding:.6rem .75rem;margin:0 0 .75rem;user-select:all}
 /* Looking back */
 .ranges{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0 1rem;align-items:center}
 .ranges button{min-height:2.5rem;padding:.3rem 1rem;border-radius:.6rem;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600}
@@ -277,6 +289,28 @@ details[open] summary{margin-bottom:.75rem}
       </div>
       <div class="cal" id="cal"></div>
       <div class="detail" id="detail" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="pings-card" aria-labelledby="pings-h" hidden>
+      <h2 id="pings-h">Pings</h2>
+      <p class="lede" id="pings-lede"></p>
+      <details class="picker">
+        <summary id="pings-sum">Pings to send</summary>
+        <div class="checks" id="pings-list"></div>
+      </details>
+      <label class="check solo"><input type="checkbox" id="ping-reminder"> Remind me in the evening if I haven't checked in</label>
+      <p class="msg" id="pings-msg" role="status"></p>
+      <details id="hook-box">
+        <summary>Connect the Vibe Lab</summary>
+        <p class="lede">Pings are handed to the Vibe Lab at one address, and it checks each one against a shared secret. Paste the address here, and give the secret to whoever runs the Vibe Lab.</p>
+        <form id="hook-form" novalidate>
+          <label class="label" for="hook-url">The Vibe Lab's address for pings</label>
+          <div class="row"><input type="url" id="hook-url" placeholder="https://www.thevibelab.co.uk/…" autocomplete="off" spellcheck="false"><button class="btn quiet" type="submit">Save address</button></div>
+        </form>
+        <p class="label" style="margin-top:1rem">Shared secret</p>
+        <p class="secret" id="hook-secret"></p>
+        <div class="row"><button class="btn quiet" type="button" id="hook-copy">Copy secret</button><button class="btn quiet" type="button" id="hook-test">Send a test ping</button><span class="msg" id="hook-msg" role="status"></span></div>
+      </details>
     </section>
 
     <section class="card" id="back-card" aria-labelledby="back-h">
