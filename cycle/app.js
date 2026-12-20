@@ -478,6 +478,7 @@ function setHero(sky, html) {
 }
 const unlockForm = (label) => `<form class="unlock" data-unlock><label class="label" for="key-in">${label}</label><div class="row"><input type="password" id="key-in" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Unlock</button></div></form>`;
 function renderHero(M) {
+  document.documentElement.toggleAttribute("data-locked", S.sync === "locked");
   if (S.sync === "locked") {
     const set = canFace() && HOST.hasPass;
     const face = set
@@ -1361,7 +1362,7 @@ function wire() {
     const typed = f.querySelector("input").value.trim();
     const key = (/[#&]k=([A-Za-z0-9_-]+)/.exec(typed) || [])[1] || typed; // the whole link, or only the key
     if (!key || !HOST) return;
-    try { if (!HOST.hasPass || HOST.framed) localStorage.setItem(HOST.keyStore || "cycle-weather:key", key); } catch { /* it still works for this visit */ }
+    try { if (!HOST.only && (!HOST.hasPass || HOST.framed)) localStorage.setItem(HOST.keyStore || "cycle-weather:key", key); } catch { /* it still works for this visit */ }
     HOST.key = key;
     S.sync = "connecting";
     S.readOnly = false;

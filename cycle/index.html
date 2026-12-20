@@ -230,6 +230,9 @@ details[open] summary{margin-bottom:.75rem}
 .research ul{margin:0;padding-left:1.1rem;display:grid;gap:.5rem}
 .research a{color:inherit}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+/* the calendar on its own (?view=calendar): everything else is put away, unless the tracker is locked */
+[data-only=calendar] .top,[data-only=calendar] #pending,[data-only=calendar] main>section:not(#cal-card):not(#sky),[data-only=calendar]:not([data-locked]) #sky,[data-only=calendar][data-locked] #cal-card,[data-only=calendar] #detail [data-edit]{display:none!important}
+[data-only=calendar] .wrap{padding:.5rem .5rem 1rem}
 </style>
 </head>
 <body>
@@ -280,7 +283,7 @@ details[open] summary{margin-bottom:.75rem}
       </form>
     </section>
 
-    <section class="card" aria-labelledby="cal-h">
+    <section class="card" id="cal-card" aria-labelledby="cal-h">
       <h2 id="cal-h" class="vh">Calendar</h2>
       <div class="cal-head">
         <button class="nav" type="button" id="cal-prev" aria-label="Previous month">‹</button>

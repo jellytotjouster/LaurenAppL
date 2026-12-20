@@ -12,10 +12,16 @@
   if (linked || importData) history.replaceState(null, "", location.pathname + location.search);
   const read = (store, name) => { try { return store.getItem(name); } catch { return null; } };   // storage can be blocked
   const framed = window.top !== window;
+  // ?view=calendar shows the calendar on its own, as a small look-only window
+  const only = new URLSearchParams(location.search).get("view") === "calendar" ? "calendar" : null;
+  if (only) document.documentElement.dataset.only = only;
   const saved = read(localStorage, KEY);
   const hasPass = !framed && read(localStorage, PASS) === "1";
   let key;
-  if (framed) {
+  if (only) {
+    // the small window uses the key in its own link and never touches the key the full tracker saved
+    key = linked || saved;
+  } else if (framed) {
     // a key already unlocked in this window wins over the one in the link
     key = saved || linked;
     try { if (key && key !== saved) localStorage.setItem(KEY, key); } catch { /* the link's key still works for this visit */ }
@@ -26,5 +32,5 @@
     key = linked || saved;
     try { if (key && key !== saved) localStorage.setItem(KEY, key); } catch { /* as above */ }
   }
-  window.CYCLE_CONFIG = { api: "/api/cycle", key, importData, framed, hasPass, keyStore: KEY, passStore: PASS, sessionStore: SESSION };
+  window.CYCLE_CONFIG = { api: "/api/cycle", key, importData, framed, only, hasPass, keyStore: KEY, passStore: PASS, sessionStore: SESSION };
 })();
