@@ -69,10 +69,6 @@
    "source": "/cycle/(.*)",
    "headers": [
     {
-     "key": "Content-Security-Policy",
-     "value": "frame-ancestors 'self' https://www.thevibelab.co.uk https://thevibelab.co.uk"
-    },
-    {
      "key": "X-Robots-Tag",
      "value": "noindex, nofollow"
     },
