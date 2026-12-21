@@ -435,9 +435,23 @@ const scoreFor = (M, date) => {
 };
 const scoresText = (s) => E.METRICS.filter((m) => typeof s[m] === "number").map((m) => `${LABEL[m].toLowerCase()} ${Number(s[m]).toFixed(1)}`).join(", ");
 // "Predicted vs logged" for a day that has passed or is under way
+// the weather a day's check-ins add up to (anything not scored falls back to the forecast), or null if nothing was scored
+function loggedWx(t, log) {
+  if (!log || !E.METRICS.some((m) => typeof log[m] === "number")) return null;
+  const score = {};
+  for (const m of E.METRICS) score[m] = typeof log[m] === "number" ? log[m] : t.p.score[m];
+  return E.weather(score, t.p.phase);
+}
+// the two drawings side by side: what was predicted, and what the check-ins came to
+function versusArt(t, log, isToday) {
+  const lw = loggedWx(t, log);
+  const side = (label, wx) => `<div class="vs-side"><span class="vs-label">${label}</span>${wx ? icon(wx.type, false) + `<span>${esc(wxName(wx))}</span>` : `<span class="vs-none">Nothing logged</span>`}</div>`;
+  return `<div class="vs">${side("Predicted", t.fwx)}${side(isToday ? "Logged so far" : "Logged", lw)}</div>`;
+}
 function versusLines(t, log, isToday) {
   const out = [`Predicted: ${wxName(t.fwx)} (${scoresText(t.p.score)}).`];
-  if (log && E.METRICS.some((m) => typeof log[m] === "number")) out.push(`Logged${isToday ? " so far" : ""}: ${scoresText(log)}.`);
+  const lw = loggedWx(t, log);
+  if (lw) out.push(`Logged${isToday ? " so far" : ""}: ${wxName(lw)} (${scoresText(log)}).`);
   else if (log && log.entries.length) out.push(`Logged${isToday ? " so far" : ""}: ${logSummary(log)}.`);
   else out.push(isToday ? "Nothing logged yet today." : "Nothing logged, so the forecast stands.");
   return out;
@@ -566,8 +580,10 @@ function renderCalendar(M) {
     const isToday = d === M.today;
     if (past && !isToday && log && E.METRICS.some((k) => typeof log[k] === "number")) {
       const o = E.overall({ mood: log.mood ?? 3, energy: log.energy ?? 3, focus: log.focus ?? 3 });
-      mark = `<span class="dot" style="--o:${(0.25 + (0.75 * (o - 1)) / 4).toFixed(2)}"><img src="${A("h" + (i % 3))}" alt=""></span>`;
-      say += `, logged: ${logLine(log)}`;
+      // a logged day: the weather it came to, with a small heart to show it is from check-ins
+      const lw = loggedWx(t, log) || t.wx;
+      mark = `<span class="logged" style="--o:${(0.45 + (0.55 * (o - 1)) / 4).toFixed(2)}">${icon(lw.type, false)}<img class="lh" src="${A("h" + (i % 3))}" alt=""></span>`;
+      say += `, logged: ${wxName(lw)}, ${logLine(log)}, forecast was ${wxName(t.fwx)}`;
     } else if (t && (!past || d >= M.starts[0])) {
       // no check-in: the forecast stands, drawn fainter for days gone by
       mark = past && !isToday ? `<span class="assumed">${icon(t.fwx.type, false)}</span>` : icon(t.fwx.type, false);
@@ -598,7 +614,7 @@ function renderDetail(M) {
   const el = $("detail");
   const d = S.pick;
   if (!d) {
-    el.innerHTML = `<p class="note">Tap a day to see its forecast or what was logged. A heart is a logged day, fuller for a better day. A faint weather drawing is a day with nothing logged, where the forecast stands. A raindrop is a period day, faint when it is expected and not logged.</p>`;
+    el.innerHTML = `<p class="note">Tap a day to see its forecast or what was logged. A weather drawing with a small heart is a logged day, showing the weather your check-ins came to. Tap it to see it next to what was predicted. A faint weather drawing is a day with nothing logged, where the forecast stands. A raindrop is a period day, faint when it is expected and not logged.</p>`;
     return;
   }
   const log = active().logs[d];
@@ -607,7 +623,7 @@ function renderDetail(M) {
   let html = `<h3>${esc(longDate(d))}</h3>`;
   const isToday = d === M.today;
   if (t) html += `<p><strong>${esc(wxName(t.wx))}</strong> ${t.logged ? "as logged" : past && !isToday ? "by the forecast, nothing logged" : "forecast"}. ${esc(dayLabel(t.p.loc))}, ${esc(PHASE[t.p.phase].name.toLowerCase())}.</p>${meters(t.score)}`;
-  if (t && past) html += `<p><strong>Predicted vs logged:</strong> ${esc(versusLines(t, log, isToday).join(" "))}</p>`;
+  if (t && past) html += `<p><strong>Predicted vs logged</strong></p>${versusArt(t, log, isToday)}<p>${esc(versusLines(t, log, isToday).join(" "))}</p>`;
   if (past && log && log.entries.length) html += `<p><strong>Check-ins:</strong> ${esc(logSummary(log))}</p>`;
   if (t && !past) html += `<p><strong>Usual pattern:</strong> ${esc(PHASE[t.p.phase].now)}</p>`;
   if (t && echoText(t.p)) html += `<p>${esc(echoText(t.p))}</p>`;
