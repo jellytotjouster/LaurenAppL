@@ -335,8 +335,12 @@ async function connectHosted() {
   };
   connectHosted.pull = pull;
   await pull();
-  setInterval(() => { if (!document.hidden) pull(); }, 60000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+  // Every look at the store uses up some of its free monthly allowance (10,000 reads), so an open page checks every 10 minutes,
+  // and coming back to it checks only if the last look was over 2 minutes ago. Saving and reopening are not affected.
+  let looked = Date.now();
+  const look = (gap) => { if (!document.hidden && Date.now() - looked >= gap) { looked = Date.now(); pull(); } };
+  setInterval(() => look(10 * 60000), 60000);
+  document.addEventListener("visibilitychange", () => look(2 * 60000));
 }
 async function connect() {
   if (HOST) return connectHosted();

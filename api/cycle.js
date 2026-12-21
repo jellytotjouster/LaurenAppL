@@ -82,6 +82,14 @@ async function save(was, data) {
   await put(FILE, JSON.stringify(data), opts);
 }
 
+// Opening the tracker only needs to know whether the Vibe Lab is connected, which hardly ever changes,
+// so a warm server remembers the answer for an hour instead of reading the file every time.
+let seen = null, seenAt = 0;
+async function hookSeen() {
+  if (!seen || Date.now() - seenAt > 3600e3) { seen = { url: (await loadHook()).url }; seenAt = Date.now(); }
+  return seen;
+}
+
 export default async function handler(req, res) {
   try {
     const { role, byKey } = await roleOf(req);
@@ -107,14 +115,14 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET' && path === '') {
       const { data } = await load();
-      const hook = await loadHook();
+      const hook = await hookSeen();
       return send(res, 200, { canWrite: role === 'owner', role, logs: data.logs, settings: data.settings, prefs: data.prefs, pings: { connected: !!hook.url } });
     }
     // Connecting the Vibe Lab: the address it receives pings at, and the secret it checks them with. Owner only.
     if (path === 'hook') {
       if (role !== 'owner') return send(res, 403, { error: 'owner only' });
       if (req.method === 'GET') { const h = await loadHook(); return send(res, 200, h.secret ? h : await saveHook(h.url)); }
-      if (req.method === 'PUT') { const b = await readJson(req); return send(res, 200, await saveHook(typeof b.url === 'string' ? b.url.trim() : '')); }
+      if (req.method === 'PUT') { const b = await readJson(req); seen = null; return send(res, 200, await saveHook(typeof b.url === 'string' ? b.url.trim() : '')); }
     }
     if (req.method === 'POST' && path === 'hook/test') {
       if (role !== 'owner') return send(res, 403, { error: 'owner only' });
