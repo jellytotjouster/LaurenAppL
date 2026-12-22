@@ -3,7 +3,7 @@
    Each request carries the short-lived pass Vercel gives this site's live functions; the Worker checks it. There is no key to store anywhere. */
 import { getVercelOidcToken } from '@vercel/oidc';
 
-const BASE = process.env.APPL_STORE_URL || 'https://laurenappl-store.SUBDOMAIN.workers.dev';
+const BASE = process.env.APPL_STORE_URL || 'https://laurenappl-store.yb9gdshk67.workers.dev';
 const oops = (name, msg) => Object.assign(new Error(msg), { name });
 async function call(path, init = {}) {
   const token = globalThis.__applStoreToken || await getVercelOidcToken();
