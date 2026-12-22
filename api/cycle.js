@@ -14,7 +14,7 @@ const FILE = 'cycle-weather/data.json';
 const MAX_BODY = 64 * 1024;          // one day of check-ins is a few hundred bytes
 const MAX_FILE = 4 * 1024 * 1024;
 
-const blob = async () => globalThis.__cycleBlobLib || await import('@vercel/blob');   // the first is only ever set by local tests
+const blob = async () => globalThis.__cycleBlobLib || await import('./_store.js');   // the first is only ever set by local tests
 const send = (res, status, body, headers = {}) => {
   res.statusCode = status;
   res.setHeader('Cache-Control', 'no-store');

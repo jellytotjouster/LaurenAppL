@@ -14,7 +14,7 @@ export function blobStore() {
   if (globalThis.__applTestStore) return globalThis.__applTestStore;       // only ever set by the local tests
   if (realStore) return realStore;                                         // one connection per warm server, so what it remembers is shared by every request
   let lib = null;
-  const load = async () => lib || (lib = globalThis.__applBlobLib || await import('@vercel/blob'));
+  const load = async () => lib || (lib = globalThis.__applBlobLib || await import('./_store.js'));
   const fresh = async (get, path) => {                                     // the file as it is right now, straight from the store (never a saved copy)
     const r = await get(path, { access: 'private', useCache: false });
     return r && r.statusCode === 200 && r.stream ? await new Response(r.stream).text() : null;

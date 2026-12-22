@@ -8,7 +8,7 @@ const FILE = 'cycle-weather/passkeys.json';
 const SESSION_HOURS = 12;
 const HOSTS = ['laurenappl.com', 'www.laurenappl.com'];
 
-const blob = async () => globalThis.__cycleBlobLib || await import('@vercel/blob');
+const blob = async () => globalThis.__cycleBlobLib || await import('./_store.js');
 const wa = async () => await import('@simplewebauthn/server');
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' };

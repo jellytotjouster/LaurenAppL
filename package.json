@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@vercel/blob": "2.9.0",
+    "@vercel/oidc": "3.8.10",
     "@simplewebauthn/server": "14.2.1"
   }
 }

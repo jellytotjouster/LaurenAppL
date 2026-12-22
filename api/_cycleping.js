@@ -7,7 +7,7 @@ import * as E from '../cycle/engine.js';
 
 const FILE = 'cycle-weather/hook.json';
 const ALLOWED = /^https:\/\/(www\.)?thevibelab\.co\.uk\//;   // pings can only ever be sent to the Vibe Lab
-const blob = async () => globalThis.__cycleBlobLib || await import('@vercel/blob');
+const blob = async () => globalThis.__cycleBlobLib || await import('./_store.js');
 const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' };
 
 export async function loadHook() {
