@@ -105,15 +105,16 @@ export async function noteDown(entries, run) {
 
 // Checking the connection without the owner's key, and without seeing anything in the tracker.
 // Whoever looks after the site can put a short-lived support code in the private store (only its fingerprint, with a time limit and a
-// number of uses). While it lasts, that code can send one of three fixed, made-up pings and hear what the Vibe Lab answered. Nothing else:
-// it reads no check-ins, and the wording can't be changed by the caller. With no code in the store, this does nothing.
+// number of uses). While it lasts, that code can send one of a few fixed, made-up pings, to Luke or to Lauren herself, and hear what the
+// Vibe Lab answered. Nothing else: it reads no check-ins, and the wording can't be changed by the caller. With no code in the store, this does nothing.
 const CANNED = {
   test: ['Cycle weather is connected', 'This is a test ping. The real ones will arrive here.'],
   daily: ['Test: morning forecast', 'A made-up line to check that morning pings arrive. No real forecast in this one.'],
   comment: ['Test: new comment in Cycle weather', 'A made-up line to check that comment pings arrive. There is nothing new to read.'],
+  reminder: ['Test: check-in reminder', 'A made-up line to check that evening reminders arrive. Nothing needs doing.'],
 };
-export async function supportPing(code, kind, list) {
-  if (typeof code !== 'string' || code.length < 32 || !Object.hasOwn(CANNED, kind)) return null;
+export async function supportPing(code, kind, list, to = 'viewer') {
+  if (typeof code !== 'string' || code.length < 32 || !Object.hasOwn(CANNED, kind) || (to !== 'viewer' && to !== 'owner')) return null;
   const f = await readFile(SUPPORT);
   const d = f && f.data;
   if (!d || !/^[0-9a-f]{64}$/.test(String(d.print)) || !(Number(d.until) > Date.now()) || !(Number(d.left) > 0)) return null;
@@ -121,7 +122,7 @@ export async function supportPing(code, kind, list) {
   const { put } = await blob();
   await put(SUPPORT, JSON.stringify({ print: d.print, until: Number(d.until), left: Number(d.left) - 1 }), opts);
   const [title, body] = CANNED[kind];
-  return ping(await loadHook(), { kind, to: 'viewer', title, body }, list);
+  return ping(await loadHook(), { kind, to, title, body }, list);
 }
 
 /* ---------- what to say ---------- */

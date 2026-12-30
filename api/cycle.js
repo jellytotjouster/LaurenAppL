@@ -130,7 +130,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST' && path === 'support/ping') {
       const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
       const b = await readJson(req), answers = [];
-      const out = m ? await supportPing(m[1], typeof b.kind === 'string' ? b.kind : 'test', answers) : null;
+      const out = m ? await supportPing(m[1], typeof b.kind === 'string' ? b.kind : 'test', answers, b.to === 'owner' ? 'owner' : 'viewer') : null;
       await noteDown(answers);
       return out ? send(res, 200, out) : send(res, 401, { error: 'locked' });
     }
