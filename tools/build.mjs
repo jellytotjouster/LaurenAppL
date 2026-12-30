@@ -75,7 +75,7 @@ function loader(lists) {
             at once. These are only put in the browser's store of files; nothing is held in memory for them. Not on a "save data" connection, and not in the
             lighter versions the safety net falls back to.
    Opened straight onto another page (a link to the Shop, say), everything counts as "now", just as it did when the pictures were inside the page.
-   A picture that fails is asked for again, twice. If the connection stalls (nothing has arrived for fifteen seconds) the page stops waiting. */
+   A picture that fails is asked for again, twice. If the connection stalls (not one picture has finished arriving for half a minute) the page stops waiting. */
 (function () {
   var A = window.AppLAssets = ${JSON.stringify({ now: lists.now, later: lists.later })};
   var keep = A.keep = [], root = document.documentElement, conn = navigator.connection;
@@ -111,9 +111,9 @@ function loader(lists) {
   var elsewhere = !/^#?(home)?$/.test(location.hash || '');          // the address opens another page than Home
   var list = elsewhere ? A.now.concat(A.later) : A.now;
   A.need = list.length;
-  var fetched = all(list, 10);
+  var fetched = all(list, 8);
   A.ready = new Promise(function (ok) {
-    var done = false, iv = setInterval(function () { if (Date.now() - A.last > 15000) fin(); }, 1000);
+    var done = false, iv = setInterval(function () { if (Date.now() - A.last > 30000) fin(); }, 1000);     // half a minute: on a very slow connection the big pictures take a while each
     function fin() { if (done) return; done = true; clearInterval(iv); ok(); }
     fetched.then(fin);
   });
