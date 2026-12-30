@@ -1,26 +1,39 @@
 // Cycle weather: notifications ("pings").
 // This site works out what is worth saying (a phase change, a rough patch coming, a low check-in) and posts a short line
 // to the Vibe Lab, which delivers it as one of its own notifications. Only the short line leaves this site: never the log.
+// (The one exception is Lauren's own choice: a "new comment" ping can carry the first few words of her note, if she has switched that on.)
 // What gets sent is chosen in the tracker (prefs.viewer); the Vibe Lab address and the shared secret are kept in the private store.
+// Pings are only ever sent from here, the server, never from the page. The secret is shown in one place only, the owner's own
+// "Connect the Vibe Lab" box (so it can be passed on), and it is never written to the record of answers or to the server's log.
 import crypto from 'node:crypto';
 import * as E from '../cycle/engine.js';
 
 const FILE = 'cycle-weather/hook.json';
-const ALLOWED = /^https:\/\/(www\.)?thevibelab\.co\.uk\//;   // pings can only ever be sent to the Vibe Lab
+const LOG = 'cycle-weather/pings.json';         // what the Vibe Lab answered, ping by ping: the status code and its "error" text, nothing else
+const SUPPORT = 'cycle-weather/support.json';   // see supportPing
+const ALLOWED = /^https:\/\/www\.thevibelab\.co\.uk\//;   // pings can only ever be sent to the Vibe Lab
+// The Vibe Lab lives at www. Without it the request is redirected, and a redirect can drop the secret on the way, so the www is always put back.
+const withWww = (url) => String(url || '').trim().replace(/^https:\/\/thevibelab\.co\.uk\//i, 'https://www.thevibelab.co.uk/');
 const blob = async () => globalThis.__cycleBlobLib || await import('./_store.js');
 const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' };
-
-export async function loadHook() {
+// One private file, or null if it isn't there yet. Any other failure is thrown, so a bad read is never mistaken for "empty".
+async function readFile(path) {
   const { get } = await blob();
   let r;
-  try { r = await get(FILE, { access: 'private', useCache: false }); }
+  try { r = await get(path, { access: 'private', useCache: false }); }
   catch (e) { if (/NotFound/i.test(String(e && e.name))) r = null; else throw e; }
-  if (!r || r.statusCode === 404) return { url: '', secret: '' };
+  if (!r || r.statusCode === 404) return null;
   if (r.statusCode !== 200 || !r.stream) throw Object.assign(new Error('read failed'), { status: 503 });
-  const d = JSON.parse(await new Response(r.stream).text());
-  return { url: typeof d.url === 'string' ? d.url : '', secret: typeof d.secret === 'string' ? d.secret : '' };
+  return { data: JSON.parse(await new Response(r.stream).text()), etag: (r.blob && r.blob.etag) || null };
+}
+
+export async function loadHook() {
+  const f = await readFile(FILE);
+  const d = (f && f.data) || {};
+  return { url: typeof d.url === 'string' ? withWww(d.url) : '', secret: typeof d.secret === 'string' ? d.secret : '' };
 }
 export async function saveHook(url) {
+  url = withWww(url);
   if (url && !ALLOWED.test(url)) throw Object.assign(new Error('bad address'), { status: 400 });
   const { put } = await blob();
   const was = await loadHook();
@@ -29,20 +42,90 @@ export async function saveHook(url) {
   return next;
 }
 
-// One ping. Resolves true if the Vibe Lab took it.
-export async function ping(hook, { kind, to = 'viewer', title, body }) {
-  if (!hook || !hook.url || !hook.secret || !ALLOWED.test(hook.url)) return false;
-  const send = globalThis.__cycleFetch || fetch;   // the first is only ever set by local tests
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 5000);
+const clip = (s, n) => { const t = String(s == null ? '' : s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+// The Vibe Lab's "error" text, cut down to what is safe to keep: one short line, with the secret and the message taken out if they were echoed back.
+const tidy = (s, hide) => {
+  let t = String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  for (const h of hide) if (h && String(h).length >= 6) t = t.split(String(h)).join('…');
+  return t.slice(0, 160);
+};
+// One ping. Resolves { ok, status, error }: the Vibe Lab's status code (0 if it was never reached) and what it said was wrong.
+// Pass a list and the answer is added to it, to be noted down afterwards (noteDown). Only ever the time, the kind, who it was for,
+// the status and the error: never the secret, never the message.
+export async function ping(hook, { kind, to = 'viewer', title, body }, list) {
+  let out;
+  if (!hook || !hook.url) out = { ok: false, status: 0, error: 'no address saved' };
+  else if (!ALLOWED.test(hook.url)) out = { ok: false, status: 0, error: 'the saved address is not the Vibe Lab' };
+  else if (!hook.secret) out = { ok: false, status: 0, error: 'no shared secret' };
+  else {
+    const send = globalThis.__cycleFetch || fetch;   // the first is only ever set by local tests
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 5000);
+    try {
+      // redirect: 'manual', so the secret is never passed on to wherever a redirect points
+      const r = await send(hook.url, { method: 'POST', redirect: 'manual', signal: stop.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hook.secret }, body: JSON.stringify({ source: 'cycle-weather', kind, to, title: clip(title, 80), body: clip(body, 300) }) });
+      const ok = r.status >= 200 && r.status < 300;
+      let error = '';
+      if (r.status >= 300 && r.status < 400) error = 'redirected instead of answered: the address has to be the www one';
+      else {
+        let text = '';
+        try { text = (await r.text()).slice(0, 2000); } catch { /* an answer with nothing readable in it */ }
+        if (!ok) { try { const j = JSON.parse(text); if (j && typeof j.error === 'string') error = tidy(j.error, [hook.secret, title, body]); } catch { /* not JSON: only the status is kept */ } }
+      }
+      out = { ok, status: r.status, error };
+    } catch (e) {
+      out = { ok: false, status: 0, error: e && e.name === 'AbortError' ? 'no answer within 5 seconds' : 'the Vibe Lab could not be reached' };
+    } finally { clearTimeout(timer); }
+  }
+  if (!out.ok) console.warn('[cycle] a ping was not delivered: status ' + out.status + (out.error ? ', ' + out.error : ''));
+  if (list) list.push({ at: new Date().toISOString(), kind, to, status: out.status, error: out.error });
+  return out;
+}
+
+/* ---------- the record of what the Vibe Lab answered ---------- */
+const KEEP = 80;
+export async function loadLog() {
+  const f = await readFile(LOG);
+  const d = (f && f.data) || {};
+  return { list: Array.isArray(d.list) ? d.list : [], runs: d.runs && typeof d.runs === 'object' ? d.runs : {}, etag: f ? f.etag : null };
+}
+// Add answers (and, for the daily jobs, the run itself) to the record. It never throws: a note that can't be written must not get in the way of anything else.
+export async function noteDown(entries, run) {
+  if (!(entries && entries.length) && !run) return;
   try {
-    const r = await send(hook.url, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hook.secret }, body: JSON.stringify({ source: 'cycle-weather', kind, to, title, body }) });
-    return r.ok;
-  } catch { return false; } finally { clearTimeout(timer); }
+    const { put } = await blob();
+    for (let go = 0; go < 2; go++) {
+      const was = await loadLog();
+      const next = { list: [...was.list, ...(entries || [])].slice(-KEEP), runs: run ? { ...was.runs, [run.job]: run } : was.runs };
+      try { await put(LOG, JSON.stringify(next), was.etag ? { ...opts, ifMatch: was.etag } : opts); return; }
+      catch (e) { if (go || !/Precondition/i.test(String(e && e.name))) throw e; }   // someone else wrote in between: read again, once
+    }
+  } catch (e) { console.error('[cycle] a ping answer could not be noted down: ' + String(e && e.name)); }
+}
+
+// Checking the connection without the owner's key, and without seeing anything in the tracker.
+// Whoever looks after the site can put a short-lived support code in the private store (only its fingerprint, with a time limit and a
+// number of uses). While it lasts, that code can send one of three fixed, made-up pings and hear what the Vibe Lab answered. Nothing else:
+// it reads no check-ins, and the wording can't be changed by the caller. With no code in the store, this does nothing.
+const CANNED = {
+  test: ['Cycle weather is connected', 'This is a test ping. The real ones will arrive here.'],
+  daily: ['Test: morning forecast', 'A made-up line to check that morning pings arrive. No real forecast in this one.'],
+  comment: ['Test: new comment in Cycle weather', 'A made-up line to check that comment pings arrive. There is nothing new to read.'],
+};
+export async function supportPing(code, kind, list) {
+  if (typeof code !== 'string' || code.length < 32 || !Object.hasOwn(CANNED, kind)) return null;
+  const f = await readFile(SUPPORT);
+  const d = f && f.data;
+  if (!d || !/^[0-9a-f]{64}$/.test(String(d.print)) || !(Number(d.until) > Date.now()) || !(Number(d.left) > 0)) return null;
+  if (!crypto.timingSafeEqual(crypto.createHash('sha256').update(code).digest(), Buffer.from(d.print, 'hex'))) return null;
+  const { put } = await blob();
+  await put(SUPPORT, JSON.stringify({ print: d.print, until: Number(d.until), left: Number(d.left) - 1 }), opts);
+  const [title, body] = CANNED[kind];
+  return ping(await loadHook(), { kind, to: 'viewer', title, body }, list);
 }
 
 /* ---------- what to say ---------- */
-export const DEFAULTS = { phase: true, daily: false, rough: false, cramps: false, low: false };
+export const DEFAULTS = { phase: true, daily: false, rough: false, cramps: false, low: false, comment: false };
 const WX = { sunny: 'Clear and sunny', spells: 'Sunny spells', cloudy: 'Overcast', showers: 'Showers', stormy: 'Stormy' };
 const PHASE = {
   menstrual: ['The rain has arrived', "Lauren's period has started or is due today. The first couple of days are usually the heaviest going. What helps: warmth, easy food and plans that can flex."],
@@ -118,14 +201,78 @@ export function eveningPings(data, today) {
   if (!prefs.reminder || (doc && Array.isArray(doc.entries) && doc.entries.length)) return [];
   return [{ key: 'reminder', kind: 'reminder', to: 'owner', title: 'No check-in yet today', body: 'Ten seconds in Cycle weather keeps the forecast learning.' }];
 }
+
+/* ---------- comments: the note written on a check-in ("Anything else") ---------- */
+const notesOf = (doc) => (doc && Array.isArray(doc.entries) ? doc.entries : [])
+  .filter((e) => e && typeof e.note === 'string' && e.note.trim())
+  .map((e) => ({ t: typeof e.t === 'string' ? e.t : '', text: e.note.trim() }));
+const mark = (day, n) => crypto.createHash('sha256').update(day + '\n' + n.t + '\n' + n.text).digest('hex').slice(0, 16);
+// The notes on a day's check-ins that weren't there before this save.
+// A reworded note is an edit, not a new one: the day has to have more notes than it had, a note whose words were already there
+// doesn't count, and neither does a note on a check-in that already had one. Anything in `seen` has been pinged before.
+export function newNotes(day, was, now, seen = []) {
+  const before = notesOf(was), after = notesOf(now);
+  let room = after.length - before.length;
+  if (room <= 0) return [];
+  const had = new Map();
+  for (const n of before) had.set(n.text, (had.get(n.text) || 0) + 1);
+  const hadAt = new Set(before.map((n) => n.t));
+  const out = [];
+  for (const n of after) {
+    if (had.get(n.text)) { had.set(n.text, had.get(n.text) - 1); continue; }
+    if (hadAt.has(n.t)) continue;
+    const id = mark(day, n);
+    if (seen.includes(id) || out.some((o) => o.id === id)) continue;
+    if (room-- > 0) out.push({ id, text: n.text });
+  }
+  return out;
+}
+// The start of a note, for a ping: whole words, about a hundred characters.
+export function excerpt(text, max = 100) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1), at = cut.lastIndexOf(' ');
+  return (at > max * 0.6 ? cut.slice(0, at) : t.slice(0, max)).replace(/[\s,;:.!?-]+$/, '') + '…';
+}
+// Step one, before the check-in is saved: work out which notes are new and mark them as pinged (data.noted),
+// so the same comment can never go twice, whatever happens to the ping itself. Nothing is sent here.
+export function claimNotes(data, day, was) {
+  const prefs = { ...DEFAULTS, ...(data.prefs && data.prefs.viewer) };
+  if (!prefs.comment) return [];
+  const seen = (data.noted && data.noted[day]) || [];
+  const fresh = newNotes(day, was, data.logs[day], seen);
+  if (!fresh.length) return [];
+  const noted = { ...(data.noted || {}), [day]: [...seen, ...fresh.map((n) => n.id)] };
+  const days = Object.keys(noted).sort();
+  for (const d of days.slice(0, Math.max(0, days.length - 120))) delete noted[d];
+  data.noted = noted;
+  return fresh;
+}
+// Step two, after the check-in is safely saved: one ping for each new note. How much of the note it shows is Lauren's choice alone
+// (prefs.owner.commentWords): only that there is one, unless she has chosen to show its first few words.
+const HOURLY = 10;   // the Vibe Lab takes 30 pings an hour in all, so comments never use more than a third of that
+export async function sendComments(hook, data, fresh, list) {
+  if (!fresh || !fresh.length || !hook || !hook.url) return;
+  const words = !!(data.prefs && data.prefs.owner && data.prefs.owner.commentWords === true);
+  let recent = 0;
+  try { const hourAgo = Date.now() - 3600e3; recent = (await loadLog()).list.filter((x) => x.kind === 'comment' && x.status && Date.parse(x.at) > hourAgo).length; } catch { /* the count is only a brake */ }
+  for (const n of fresh) {
+    if (recent >= HOURLY) { if (list) list.push({ at: new Date().toISOString(), kind: 'comment', to: 'viewer', status: 0, error: 'held back: ten comment pings in the last hour' }); continue; }
+    recent++;
+    const start = excerpt(n.text);
+    await ping(hook, { kind: 'comment', title: 'New comment in Cycle weather', body: words ? '“' + start + '”' + (start.endsWith('…') ? ' Open the app to read the rest.' : '') : 'Open the app to read it.' }, list);
+  }
+}
+
 // Send what hasn't been sent for this day yet, and note it. Returns the keys that went.
-export async function sendOnce(hook, data, day, list) {
+// Pass a list (log) and each answer from the Vibe Lab is added to it.
+export async function sendOnce(hook, data, day, list, log) {
   const sent = { ...(data.sent || {}) };
   const done = new Set(sent[day] || []);
   const went = [];
   for (const p of list) {
     if (done.has(p.key)) continue;
-    if (await ping(hook, p)) { done.add(p.key); went.push(p.key); }
+    if ((await ping(hook, p, log)).ok) { done.add(p.key); went.push(p.key); }
   }
   if (went.length) {
     sent[day] = [...done];

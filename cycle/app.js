@@ -744,9 +744,31 @@ const PINGS = [
   ["rough", "Two days before a rough patch"],
   ["cramps", "The day before cramps are likely"],
   ["low", "When a low mood is logged"],
+  ["comment", "When a comment or note is added"],
 ];
-const PING_DEFAULTS = { phase: true, daily: false, rough: false, cramps: false, low: false };
+const PING_DEFAULTS = { phase: true, daily: false, rough: false, cramps: false, low: false, comment: false };
 const pingPrefs = () => ({ ...PING_DEFAULTS, ...(S.prefs.viewer || {}) });
+// What the Vibe Lab answered to a ping, in plain words. Only the status code and its "error" text are ever kept.
+const PING_KINDS = { phase: "Phase change", daily: "Morning forecast", rough: "Rough patch ahead", cramps: "Cramps likely", low: "Low mood", comment: "New comment", reminder: "Check-in reminder", test: "Test ping" };
+function pingAnswer(p) {
+  const s = Number(p && p.status) || 0, said = p && p.error ? String(p.error) : "";
+  if (s >= 200 && s < 300) return "Delivered";
+  if (!s) return `Not sent: ${said || "the Vibe Lab couldn't be reached"}`;
+  const why = s === 401 ? "the shared secret doesn't match the one the Vibe Lab has" : s === 429 ? "too many pings this hour" : s === 413 ? "the message was too long" : s >= 300 && s < 400 ? "the address has to be the www one" : s >= 500 ? "a problem on the Vibe Lab's side" : said || "the Vibe Lab didn't accept it";
+  return `Not delivered (${s}): ${why}`;
+}
+const pingWhen = (at) => {
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};
+function renderPingLog(log) {
+  const runs = (log && log.runs) || {}, list = (log && log.list) || [];
+  const ran = (job, name) => (runs[job] && runs[job].at ? `${name} job last ran ${pingWhen(runs[job].at)}${runs[job].connected === false ? " (nothing sent: no address was saved)" : `: ${runs[job].sent || 0} sent${runs[job].failed ? `, ${runs[job].failed} not delivered` : ""}`}.` : `${name} job: no run noted yet.`);
+  $("pinglog-runs").textContent = `${ran("morning", "Morning")} ${ran("evening", "Evening")}`;
+  $("pinglog-list").innerHTML = list.length
+    ? list.map((p) => `<li${Number(p.status) >= 200 && Number(p.status) < 300 ? "" : ' class="bad"'}><span>${esc(pingWhen(p.at))}</span> · ${esc(PING_KINDS[p.kind] || "Ping")}${p.to === "owner" ? " (to me)" : ""} · ${esc(pingAnswer(p))}</li>`).join("")
+    : `<li class="note">Nothing has been sent since this record began.</li>`;
+}
 function renderPings() {
   const card = $("pings-card");
   const on = !!(HOST && S.sync === "shared" && S.pings);
@@ -759,12 +781,18 @@ function renderPings() {
     for (const box of list.querySelectorAll("[data-ping]")) box.checked = !!p[box.dataset.ping];
     $("ping-reminder").checked = (S.prefs.owner || {}).reminder !== false;
     $("ping-phase-me").checked = (S.prefs.owner || {}).phase === true;
+    $("ping-words").checked = (S.prefs.owner || {}).commentWords === true;
   }
   const chosen = PINGS.filter(([k]) => p[k]).length;
   $("pings-sum").textContent = chosen ? `Pings to send: ${chosen} chosen` : "Pings to send: none chosen";
-  $("pings-lede").textContent = S.pings.connected ? "Connected to the Vibe Lab. Morning pings go out around half past seven, and the others as they happen." : "Not connected to the Vibe Lab yet. Choices are saved now, and pings start once it's connected.";
-  $("ping-reminder").disabled = $("ping-phase-me").disabled = S.readOnly;
-  $("hook-box").hidden = S.readOnly;
+  const last = S.pings.last, missed = !!(last && !(Number(last.status) >= 200 && Number(last.status) < 300));
+  // the plain line, and (for Lauren only) a warning when pings aren't getting through, so a failure is never silent
+  const plain = S.pings.connected ? "Connected to the Vibe Lab. Morning pings go out between half past seven and half past eight, and the others as they happen." : S.readOnly ? "Not connected to the Vibe Lab yet. Choices are saved now, and pings start once it's connected." : "Choices are saved now, and pings start once the Vibe Lab is connected.";
+  const warn = S.readOnly ? "" : !S.pings.connected ? "Not connected to the Vibe Lab: no address is saved, so no pings are going out. Add it under “Connect the Vibe Lab” below." : missed ? `The last ping didn't get through (${pingWhen(last.at)}). ${pingAnswer(last)}. See “Recent pings” below.` : "";
+  $("pings-lede").innerHTML = (warn ? `<span class="warn">${esc(warn)}</span> ` : "") + esc(plain);
+  $("ping-reminder").disabled = $("ping-phase-me").disabled = $("ping-words").disabled = S.readOnly;
+  $("ping-words").closest("label").hidden = S.readOnly;
+  $("hook-box").hidden = $("pinglog-box").hidden = S.readOnly;
 }
 function renderPending() {
   const el = $("pending");
@@ -1282,7 +1310,10 @@ function wire() {
       b.disabled = true;
       try {
         const r = await (await HOST.call("/hook/test", { method: "POST", body: "{}" })).json();
-        flash("hook-msg", r.ok ? "Test ping sent. It should appear in the Vibe Lab." : "The Vibe Lab didn't accept the test ping. Check the address and the secret on its side.");
+        flash("hook-msg", r.ok ? "Test ping delivered. It should appear in the Vibe Lab." : `${pingAnswer(r)}.`);
+        S.pings = { ...(S.pings || {}), last: { at: new Date().toISOString(), kind: "test", to: "viewer", status: r.status, error: r.error } };
+        renderPings();
+        if ($("pinglog-box").open) HOST.call("/hook/log", { method: "GET" }).then((x) => x.json()).then(renderPingLog).catch(() => {});
       } catch {
         flash("hook-msg", "The test couldn't be sent.");
       }
@@ -1392,9 +1423,10 @@ function wire() {
   });
   $("pings-card").addEventListener("change", async (e) => {
     const t = e.target;
-    if (!HOST || !(t.dataset.ping || t.id === "ping-reminder" || t.id === "ping-phase-me")) return;
+    const mine = { "ping-phase-me": "phase", "ping-reminder": "reminder", "ping-words": "commentWords" }[t.id];
+    if (!HOST || !(t.dataset.ping || mine)) return;
     const who = t.dataset.ping ? "viewer" : "owner";
-    const body = t.dataset.ping ? { ...pingPrefs(), [t.dataset.ping]: t.checked } : { ...(S.prefs.owner || {}), [t.id === "ping-phase-me" ? "phase" : "reminder"]: t.checked };
+    const body = t.dataset.ping ? { ...pingPrefs(), [t.dataset.ping]: t.checked } : { ...(S.prefs.owner || {}), [mine]: t.checked };
     try {
       const r = await HOST.call(`/prefs/${who}`, { method: "PUT", body: JSON.stringify(body) });
       if (!r.ok) throw new Error(String(r.status));
@@ -1414,6 +1446,16 @@ function wire() {
       $("hook-secret").textContent = h.secret || "";
     } catch {
       flash("hook-msg", "Couldn't load the connection details.");
+    }
+  });
+  $("pinglog-box").addEventListener("toggle", async (e) => {
+    if (!e.target.open || !HOST) return;
+    try {
+      const r = await HOST.call("/hook/log", { method: "GET" });
+      if (!r.ok) throw new Error(String(r.status));
+      renderPingLog(await r.json());
+    } catch {
+      $("pinglog-runs").textContent = "The record couldn't be loaded. Try again in a moment.";
     }
   });
   $("hook-form").addEventListener("submit", async (e) => {
