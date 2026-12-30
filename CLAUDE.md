@@ -10,11 +10,13 @@
 
 `vercel.json` runs `node tools/build.mjs`, which writes the copy that goes online into `dist/`:
 
-- every picture of 4 KB or more inside `index.html` becomes its own file in `/a/` (named by its contents, cached for good), so the page a phone has to fetch first is about 0.4 MB on the wire instead of 3.5 MB;
-- a short loader is added that fetches those pictures in order: the start screen's first, then Home's, then the rest in the background;
-- everything else is copied across unchanged.
+- every picture of 4 KB or more inside `index.html` becomes its own file in `/a/` (named by its contents, cached for good), so the page itself is about 0.45 MB on the wire instead of 3.5 MB, and a phone that has visited before fetches only what changed;
+- a short loader is added at the top of the page that fetches the pictures; the last script of the page (`#boot-off`) keeps the "Loading the studio" cover up until they are in;
+- everything else is copied across unchanged. The two fonts written into the page stay inside it on purpose (a font that arrives as a file shows its words in a stand-in font first).
 
-If the script fails it publishes `index.html` as it is, and says so in the build log. `node tools/build.mjs --check` proves every picture in `dist/` is byte-for-byte what `index.html` held. `tools/first-pictures.json` only sets the order pictures are fetched in; a picture it does not list is fetched with the rest.
+If the script fails it publishes `index.html` as it is, and says so in the build log. `node tools/build.mjs --check` proves every picture in `dist/` is byte-for-byte what `index.html` held.
+
+**The rule that keeps the look: nothing is ever seen arriving late.** The page was written with every picture inside it and expects each one to be there the moment it shows (the rain, the clouds, the washing-line menu, the characters all assume it). So on a visit to Home the cover waits for everything Home shows; the pictures only other pages show are fetched quietly straight after, before anyone can get to those pages. Opened straight onto another page, the cover waits for every picture, as it always did. `tools/first-pictures.json` says which pictures are "later" (other pages only); a picture it does not know is fetched before the page shows, so a new picture is always safe and only makes a first visit a little slower until it is sorted. Do not let the start screen appear before Home's pictures are in: with only some of them the opening plays without its rain and Home appears with blank notes on the line.
 
 New pictures can go straight into `index.html` as before. Nothing else needs doing.
 

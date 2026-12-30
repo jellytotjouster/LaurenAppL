@@ -11096,9 +11096,15 @@ html.mxw-hair .menu-home .nc .w.w-play::after { background-image: url("media/sit
   function lift() { if (done) return; done = true; h.classList.add('appl-ready'); }
   function go() {
     var start = function () { requestAnimationFrame(function () { requestAnimationFrame(lift); }); setTimeout(lift, 1500); };
-    /* on the live site the pictures are separate files: the cover waits for the few the start screen needs (never more than six seconds), so nothing is seen half-arrived */
+    /* On the live site the pictures are separate files (tools/build.mjs). The page expects every picture to be there the moment it shows, as it is in this one-file
+       copy, so the cover stays until the ones this visit starts with have all arrived, and the line under "Loading the studio" counts them in. Nothing is seen
+       arriving late. (The loader stops waiting by itself if the connection stalls, and the cover's own button and time limit, in the script near the top, still apply.) */
     var A = window.AppLAssets;
-    if (A && A.first && typeof A.first.then === 'function') { var t = setTimeout(start, 6000); A.first.then(function () { clearTimeout(t); start(); }, function () { clearTimeout(t); start(); }); }
+    if (A && A.ready && typeof A.ready.then === 'function') {
+      var say = function () { try { if (!done && window.__boot && A.need) window.__boot('5 of 5 \u00b7 pictures ' + Math.min(A.got + A.failed, A.need) + ' of ' + A.need); } catch (e) {} };
+      var iv = setInterval(say, 250), fin = function () { clearInterval(iv); start(); };
+      say(); A.ready.then(fin, fin);
+    }
     else start();
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', go); else go();
