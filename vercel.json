@@ -1,4 +1,6 @@
 {
+ "buildCommand": "node tools/build.mjs",
+ "outputDirectory": "dist",
  "rewrites": [
   {
    "source": "/admin",
@@ -34,6 +36,15 @@
   }
  ],
  "headers": [
+  {
+   "source": "/a/(.*)",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=31536000, immutable"
+    }
+   ]
+  },
   {
    "source": "/media/(.*)",
    "headers": [
